@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Căn giữa hoàn toàn trong vùng an toàn 66dp (21..87) của Adaptive Icon -->
+    <group
+        android:scaleX="1.125"
+        android:scaleY="1.125"
+        android:translateX="18"
+        android:translateY="18">
+        <!-- Dải Drive trái (Primary Blue) -->
+        <path
+            android:fillColor="#1A73E8"
+            android:pathData="M30.46,19.49Q31.06,20.52 30.46,21.56L13.46,51.01Q12.56,52.57 11.66,51.01L7.69,44.13Q6.79,42.57 7.69,41.01L24.39,12.09Q25.29,10.53 26.19,12.09Z" />
+        <!-- Dải Drive phải (Sky Blue) -->
+        <path
+            android:fillColor="#4C8DF6"
+            android:pathData="M46.64,42.18Q45.44,42.18 44.84,41.14L27.84,11.69Q26.94,10.13 28.74,10.13L36.68,10.13Q38.48,10.13 39.38,11.69L56.08,40.61Q56.98,42.17 55.18,42.17Z" />
+        <!-- Dải Drive đáy (Deep Cobalt Blue) -->
+        <path
+            android:fillColor="#1557B0"
+            android:pathData="M18.90,44.84Q19.50,43.80 20.70,43.80L54.70,43.80Q56.50,43.80 55.60,45.36L51.63,52.24Q50.73,53.80 48.93,53.80L15.53,53.80Q13.73,53.80 14.63,52.24Z" />
+        <!-- Lõi bánh răng lục giác Rust (Rust Copper) -->
+        <path
+            android:fillColor="#C85A32"
+            android:fillType="evenOdd"
+            android:pathData="M30.50,31.37L30.73,29.53L33.27,29.53L33.50,31.37L34.83,32.13L36.53,31.42L37.80,33.61L36.33,34.74L36.33,36.26L37.80,37.39L36.53,39.58L34.83,38.87L33.50,39.63L33.27,41.47L30.73,41.47L30.50,39.63L29.17,38.87L27.47,39.58L26.20,37.39L27.67,36.26L27.67,34.74L26.20,33.61L27.47,31.42L29.17,32.13ZM32.00,33.50A2.0,2.0 0,1 0,32.00 37.50A2.0,2.0 0,1 0,32.00 33.50Z" />
+    </group>
+</vector>

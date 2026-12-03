@@ -1,0 +1,10 @@
+[Unit]
+Description=RustDrive Laptop Battery Guard (Clean Poweroff < 15% on Battery)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+Environment=BATTERY_MIN_PCT=15
+ExecStart=/usr/local/bin/rustdrive-battery-guard.sh
+StandardOutput=journal
+StandardError=journal

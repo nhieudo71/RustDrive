@@ -1,0 +1,64 @@
+[workspace]
+members = [
+    "crates/server",
+    "crates/core",
+    "crates/storage",
+    "crates/db",
+    "crates/thumbs",
+    "crates/sysmon",
+]
+exclude = [
+    "spikes/stream-upload-range",
+    "spikes/sysmon-probe",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.dependencies]
+argon2 = "0.5"
+async-stream = "0.3"
+async_zip = { version = "0.0.17", features = ["tokio", "deflate"] }
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde", "clock"] }
+clap = { version = "4", features = ["derive", "env"] }
+fast_image_resize = { version = "5", features = ["image"] }
+futures-util = "0.3"
+hex = "0.4"
+http-body-util = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+libc = "0.2"
+mime_guess = "2"
+proptest = "1"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
+subtle = "2"
+sysinfo = "0.33"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+tokio-util = { version = "0.7", features = ["io"] }
+toml = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "set-header"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,13 @@
+Package: rustdrive
+Version: 1.0.0
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: RustDrive Maintainers <maintainers@rustdrive.local>
+Depends: adduser, ca-certificates, smartmontools, sqlite3, systemd
+Recommends: hdparm, ufw, fail2ban, curl
+Homepage: https://github.com/rustdrive/rustdrive
+Description: Self-hosted personal NAS optimized for 24/7 legacy laptops
+ RustDrive is a lightweight single-binary personal cloud NAS with a Google Drive
+ style Web UI (Svelte 5) and tiered SSD/HDD storage (SQLite WAL+FTS5 on SSD,
+ immutable UUID blobs on HDD), built without AVX/AVX2 for Core i7-620M CPUs.

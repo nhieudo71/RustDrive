@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, CPU guard)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Core i7-620M target flags in .cargo/config.toml
+        run: |
+          python3 - <<'PY'
+          import pathlib, tomllib
+
+          cfg = tomllib.loads(pathlib.Path(".cargo/config.toml").read_text(encoding="utf-8"))
+          targets = cfg.get("target", {})
+          for triple in ("x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl"):
+              flags = targets.get(triple, {}).get("rustflags", [])
+              joined = " ".join(flags)
+              assert "target-cpu=x86-64" in joined, f"Missing target-cpu=x86-64 in {triple}: {flags}"
+              assert "target-feature=-avx,-avx2" in joined, f"Missing -avx,-avx2 in {triple}: {flags}"
+              assert ":\\" not in joined and "/Users/" not in joined, f"Machine-specific path found in {triple}: {flags}"
+          print("Verified .cargo/config.toml Linux target flags.")
+          PY
+
+      - name: Setup Node.js for embedded Web UI build
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded Web UI assets (web/dist)
+        working-directory: web
+        run: npm ci && npm run build
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+  web:
+    name: Web (Svelte 5 check, build, gzip budget)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Svelte & TypeScript
+        run: npm run check
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Enforce <= 150 KB gzip JS budget
+        run: |
+          python3 - <<'PY'
+          import gzip, pathlib
+
+          assets = sorted(pathlib.Path("dist/assets").glob("*.js"))
+          assert assets, "No JS assets found in web/dist/assets"
+          total_gzip = 0
+          for asset in assets:
+              gz = len(gzip.compress(asset.read_bytes(), compresslevel=9))
+              total_gzip += gz
+              print(f"{asset.name}: {asset.stat().st_size} bytes raw, {gz} bytes gzip")
+          assert total_gzip <= 153600, f"JS gzip size {total_gzip} exceeds 153600 bytes (150 KB)"
+          print(f"Total JS gzip: {total_gzip} / 153600 bytes")
+          PY
+
+  openapi:
+    name: OpenAPI 3.1 Contract Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docs/openapi.yaml structure
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          try:
+              import yaml
+          except ImportError:
+              import subprocess
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyyaml"])
+              import yaml
+
+          spec = yaml.safe_load(pathlib.Path("docs/openapi.yaml").read_text(encoding="utf-8"))
+          assert isinstance(spec, dict), "OpenAPI spec must be a mapping"
+          version = str(spec.get("openapi", ""))
+          assert version.startswith("3.1."), f"Expected OpenAPI 3.1.x, got {version!r}"
+          assert "info" in spec and spec["info"].get("title"), "Missing info.title"
+          paths = spec.get("paths", {})
+          assert isinstance(paths, dict) and len(paths) > 0, "paths must be non-empty"
+          seen_op_ids = set()
+          for path, methods in paths.items():
+              assert path.startswith("/"), f"Path must start with '/': {path}"
+              for method, op in methods.items():
+                  if method.lower() in {"get", "post", "put", "patch", "delete", "options", "head"}:
+                      op_id = op.get("operationId")
+                      assert op_id, f"Missing operationId on {method.upper()} {path}"
+                      assert op_id not in seen_op_ids, f"Duplicate operationId: {op_id}"
+                      seen_op_ids.add(op_id)
+          print(f"Validated OpenAPI {version} with {len(paths)} paths and {len(seen_op_ids)} operationIds.")
+          PY
+
+  android:
+    name: Android (Kotlin Multi-Module assembleDebug)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon

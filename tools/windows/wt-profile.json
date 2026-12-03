@@ -1,0 +1,12 @@
+{
+  "guid": "{7c4b8e21-8b4d-4d6e-9f12-727573746472}",
+  "name": "RustDrive NAS",
+  "commandline": "ssh.exe nas",
+  "startingDirectory": "%USERPROFILE%",
+  "tabTitle": "RustDrive NAS",
+  "cursorShape": "bar",
+  "font": {
+    "face": "Cascadia Mono",
+    "size": 11
+  }
+}

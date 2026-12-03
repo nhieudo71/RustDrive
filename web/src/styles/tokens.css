@@ -1,0 +1,289 @@
+/**
+ * RustDrive Design Tokens — Material 3 Unified Palette (Web)
+ * Đồng bộ 1:1 với Android Color.kt & Theme.kt
+ * Tuân thủ tương phản WCAG AA cho cả Light mode & Dark mode.
+ */
+
+/* ==========================================================================
+   1. LIGHT MODE (Mặc định) & DESIGN PRIMITIVES
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  /* --- Brand & Material 3 Primary --- */
+  --color-primary: #1A73E8;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #D3E3FD;
+  --color-on-primary-container: #041E49;
+  --color-primary-hover: #1765CC;
+
+  /* --- Brand Accent (Rust Copper) --- */
+  --color-accent: #C85A32;
+  --color-on-accent: #FFFFFF;
+  --color-accent-container: #FFDBD0;
+  --color-on-accent-container: #3B1204;
+
+  /* --- Surfaces (Google Drive Clean Tiers) --- */
+  --color-surface: #FFFFFF;
+  --color-surface-low: #F8FAFD;
+  --color-surface-container: #F0F4F9;
+  --color-surface-container-high: #E9EEF6;
+  --color-surface-container-highest: #E1E6EE;
+  --color-background: #F8FAFD;
+
+  /* --- Text & Ink --- */
+  --color-text-primary: #1F1F1F;
+  --color-text-secondary: #444746;
+  --color-text-disabled: #747775;
+
+  /* --- Borders & Dividers --- */
+  --color-border: #C4C7C5;
+  --color-border-subtle: #E1E3E1;
+  --color-scrim: rgba(0, 0, 0, 0.32);
+
+  /* --- Monitoring Semantic Status Colors (WCAG AA >= 4.5:1) --- */
+  --status-ok: #146C2E;
+  --status-on-ok: #FFFFFF;
+  --status-ok-bg: #E6F4EA;
+  --status-ok-border: #A8DAB5;
+
+  --status-warn: #945200;
+  --status-on-warn: #FFFFFF;
+  --status-warn-bg: #FEF7E0;
+  --status-warn-border: #FDD663;
+
+  --status-danger: #B3261E;
+  --status-on-danger: #FFFFFF;
+  --status-danger-bg: #FCE8E6;
+  --status-danger-border: #F2B8B5;
+
+  /* --- Material 3 Semantic Aliases (Tương thích tên chuẩn M3) --- */
+  --md-sys-color-primary: var(--color-primary);
+  --md-sys-color-on-primary: var(--color-on-primary);
+  --md-sys-color-primary-container: var(--color-primary-container);
+  --md-sys-color-on-primary-container: var(--color-on-primary-container);
+  --md-sys-color-secondary: var(--color-accent);
+  --md-sys-color-on-secondary: var(--color-on-accent);
+  --md-sys-color-secondary-container: var(--color-accent-container);
+  --md-sys-color-on-secondary-container: var(--color-on-accent-container);
+  --md-sys-color-background: var(--color-background);
+  --md-sys-color-on-background: var(--color-text-primary);
+  --md-sys-color-surface: var(--color-surface);
+  --md-sys-color-on-surface: var(--color-text-primary);
+  --md-sys-color-surface-variant: var(--color-surface-container);
+  --md-sys-color-on-surface-variant: var(--color-text-secondary);
+  --md-sys-color-surface-container-low: var(--color-surface-low);
+  --md-sys-color-surface-container: var(--color-surface-container);
+  --md-sys-color-surface-container-high: var(--color-surface-container-high);
+  --md-sys-color-surface-container-highest: var(--color-surface-container-highest);
+  --md-sys-color-outline: var(--color-border);
+  --md-sys-color-outline-variant: var(--color-border-subtle);
+  --md-sys-color-error: var(--status-danger);
+  --md-sys-color-on-error: var(--status-on-danger);
+  --md-sys-color-error-container: var(--status-danger-bg);
+
+  /* --- Typography Scale (Hỗ trợ đầy đủ dấu tiếng Việt) --- */
+  --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Roboto Mono", ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.8125rem;    /* 13px */
+  --text-base: 0.875rem;   /* 14px */
+  --text-md: 1rem;         /* 16px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.375rem;     /* 22px */
+  --text-2xl: 1.75rem;     /* 28px */
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.625;
+
+  --font-regular: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* --- Spacing Scale (Hệ 4px) --- */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+
+  /* --- Border Radius Scale (8px - 16px - 24px) --- */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 9999px;
+
+  /* --- Elevation Shadows (Light) --- */
+  --shadow-0: none;
+  --shadow-1: 0 1px 2px 0 rgba(31, 31, 31, 0.08),
+    0 1px 3px 1px rgba(31, 31, 31, 0.05);
+  --shadow-2: 0 2px 6px 2px rgba(31, 31, 31, 0.08),
+    0 1px 2px 0 rgba(31, 31, 31, 0.12);
+  --shadow-3: 0 4px 8px 3px rgba(31, 31, 31, 0.1),
+    0 1px 3px 0 rgba(31, 31, 31, 0.14);
+  --shadow-4: 0 6px 10px 4px rgba(31, 31, 31, 0.12),
+    0 2px 3px 0 rgba(31, 31, 31, 0.16);
+  --shadow-5: 0 8px 14px 6px rgba(31, 31, 31, 0.14),
+    0 4px 4px 0 rgba(31, 31, 31, 0.18);
+
+  /* --- Z-Index Layers --- */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-drawer: 200;
+  --z-dropdown: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* --- Layout & Breakpoint Variables --- */
+  --layout-topbar-height: 64px;
+  --layout-sidebar-width: 256px;
+  --layout-sidebar-collapsed-width: 72px;
+  --layout-detail-panel-width: 320px;
+  --layout-content-max-width: 1440px;
+
+  --bp-sm: 640px;
+  --bp-md: 768px;
+  --bp-lg: 1024px;
+  --bp-xl: 1280px;
+
+  /* --- Motion / Transitions --- */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ==========================================================================
+   2. DARK MODE — EXPLICIT ([data-theme="dark"])
+   ========================================================================== */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #8AB4F8;
+  --color-on-primary: #062E6F;
+  --color-primary-container: #0842A0;
+  --color-on-primary-container: #D3E3FD;
+  --color-primary-hover: #AECBFA;
+
+  --color-accent: #F29B79;
+  --color-on-accent: #5A1C05;
+  --color-accent-container: #7D2E12;
+  --color-on-accent-container: #FFDBD0;
+
+  --color-surface: #131314;
+  --color-surface-low: #1E1F20;
+  --color-surface-container: #282A2C;
+  --color-surface-container-high: #333537;
+  --color-surface-container-highest: #3E4042;
+  --color-background: #131314;
+
+  --color-text-primary: #E3E3E3;
+  --color-text-secondary: #C4C7C5;
+  --color-text-disabled: #8E918F;
+
+  --color-border: #444746;
+  --color-border-subtle: #333537;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+
+  --status-ok: #81C995;
+  --status-on-ok: #073818;
+  --status-ok-bg: #0F351D;
+  --status-ok-border: #1E5A33;
+
+  --status-warn: #FDD663;
+  --status-on-warn: #3B2800;
+  --status-warn-bg: #3E2B07;
+  --status-warn-border: #6B4B0E;
+
+  --status-danger: #F28B82;
+  --status-on-danger: #601410;
+  --status-danger-bg: #4C1613;
+  --status-danger-border: #8C1D18;
+
+  --shadow-1: 0 1px 2px 0 rgba(0, 0, 0, 0.35),
+    0 1px 3px 1px rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 2px 6px 2px rgba(0, 0, 0, 0.38),
+    0 1px 2px 0 rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 4px 8px 3px rgba(0, 0, 0, 0.42),
+    0 1px 3px 0 rgba(0, 0, 0, 0.5);
+  --shadow-4: 0 6px 10px 4px rgba(0, 0, 0, 0.46),
+    0 2px 3px 0 rgba(0, 0, 0, 0.54);
+  --shadow-5: 0 8px 14px 6px rgba(0, 0, 0, 0.52),
+    0 4px 4px 0 rgba(0, 0, 0, 0.58);
+}
+
+/* ==========================================================================
+   3. DARK MODE — SYSTEM AUTO (Khi không ép data-theme="light")
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-primary: #8AB4F8;
+    --color-on-primary: #062E6F;
+    --color-primary-container: #0842A0;
+    --color-on-primary-container: #D3E3FD;
+    --color-primary-hover: #AECBFA;
+
+    --color-accent: #F29B79;
+    --color-on-accent: #5A1C05;
+    --color-accent-container: #7D2E12;
+    --color-on-accent-container: #FFDBD0;
+
+    --color-surface: #131314;
+    --color-surface-low: #1E1F20;
+    --color-surface-container: #282A2C;
+    --color-surface-container-high: #333537;
+    --color-surface-container-highest: #3E4042;
+    --color-background: #131314;
+
+    --color-text-primary: #E3E3E3;
+    --color-text-secondary: #C4C7C5;
+    --color-text-disabled: #8E918F;
+
+    --color-border: #444746;
+    --color-border-subtle: #333537;
+    --color-scrim: rgba(0, 0, 0, 0.6);
+
+    --status-ok: #81C995;
+    --status-on-ok: #073818;
+    --status-ok-bg: #0F351D;
+    --status-ok-border: #1E5A33;
+
+    --status-warn: #FDD663;
+    --status-on-warn: #3B2800;
+    --status-warn-bg: #3E2B07;
+    --status-warn-border: #6B4B0E;
+
+    --status-danger: #F28B82;
+    --status-on-danger: #601410;
+    --status-danger-bg: #4C1613;
+    --status-danger-border: #8C1D18;
+
+    --shadow-1: 0 1px 2px 0 rgba(0, 0, 0, 0.35),
+      0 1px 3px 1px rgba(0, 0, 0, 0.25);
+    --shadow-2: 0 2px 6px 2px rgba(0, 0, 0, 0.38),
+      0 1px 2px 0 rgba(0, 0, 0, 0.45);
+    --shadow-3: 0 4px 8px 3px rgba(0, 0, 0, 0.42),
+      0 1px 3px 0 rgba(0, 0, 0, 0.5);
+    --shadow-4: 0 6px 10px 4px rgba(0, 0, 0, 0.46),
+      0 2px 3px 0 rgba(0, 0, 0, 0.54);
+    --shadow-5: 0 8px 14px 6px rgba(0, 0, 0, 0.52),
+      0 4px 4px 0 rgba(0, 0, 0, 0.58);
+  }
+}

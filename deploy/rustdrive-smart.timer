@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect SSD/HDD SMART health for RustDrive every 5 minutes
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+[Unit]
+Description=RustDrive Cloudflare Quick Tunnel
+Documentation=https://github.com/rustdrive/rustdrive
+After=network-online.target rustdrive.service systemd-tmpfiles-setup.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rustdrive
+Group=rustdrive
+Environment=RUSTDRIVE_UPSTREAM_URL=http://127.0.0.1:8080
+Environment=RUSTDRIVE_TUNNEL_DIR=/run/rustdrive/tunnel
+Environment=RUSTDRIVE_QUICK_TUNNEL_FILE=/run/rustdrive/tunnel/quick-tunnel-url
+ExecStart=/usr/local/bin/cloudflared-quick-wrapper.sh
+
+RuntimeDirectory=rustdrive/tunnel
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+
+Restart=always
+RestartSec=10s
+TimeoutStopSec=15s
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/rustdrive/tunnel
+
+[Install]
+WantedBy=multi-user.target

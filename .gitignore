@@ -1,0 +1,42 @@
+# Rust
+target/
+**/*.rs.bk
+
+# Node / Web
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Android / Gradle
+.gradle/
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
+
+# SQLite & runtime data
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json

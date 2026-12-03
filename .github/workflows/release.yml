@@ -1,0 +1,331 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+      include_arm64:
+        description: "Also build optional aarch64-unknown-linux-musl artifacts"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
+    name: Build Embedded Web UI (<= 150 KB gzip JS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies & typecheck
+        run: |
+          npm ci
+          npm run check
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Enforce <= 150 KB gzip JS budget
+        run: |
+          python3 - <<'PY'
+          import gzip, pathlib
+
+          assets = sorted(pathlib.Path("dist/assets").glob("*.js"))
+          assert assets, "No JS assets found in web/dist/assets"
+          total_gzip = 0
+          for asset in assets:
+              gz = len(gzip.compress(asset.read_bytes(), compresslevel=9))
+              total_gzip += gz
+              print(f"{asset.name}: {asset.stat().st_size} bytes raw, {gz} bytes gzip")
+          assert total_gzip <= 153600, f"Total JS gzip size {total_gzip} exceeds 153600 bytes (150 KB)"
+          print(f"Total JS gzip: {total_gzip} / 153600 bytes")
+          PY
+
+      - name: Upload web/dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  build-linux-x86_64:
+    name: Build Linux x86_64 musl (No AVX/AVX2) & .deb
+    runs-on: ubuntu-latest
+    needs: build-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download built web/dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Verify Core i7-620M target flags in .cargo/config.toml
+        run: |
+          python3 - <<'PY'
+          import pathlib, tomllib
+
+          cfg = tomllib.loads(pathlib.Path(".cargo/config.toml").read_text(encoding="utf-8"))
+          flags = cfg.get("target", {}).get("x86_64-unknown-linux-musl", {}).get("rustflags", [])
+          joined = " ".join(flags)
+          assert "target-cpu=x86-64" in joined, f"Missing target-cpu=x86-64: {flags}"
+          assert "target-feature=-avx,-avx2" in joined, f"Missing -avx,-avx2: {flags}"
+          print("Verified .cargo/config.toml x86_64-unknown-linux-musl flags:", joined)
+          PY
+
+      - name: Install musl & dpkg packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends musl-tools dpkg-dev binutils
+
+      - name: Setup Rust toolchain (x86_64-unknown-linux-musl)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve package version
+        id: ver
+        run: |
+          RAW_TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            RAW_TAG="${{ inputs.version }}"
+          fi
+          PKG_VERSION="${RAW_TAG#v}"
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build static x86_64-unknown-linux-musl release binary (no AVX/AVX2)
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64 -C target-feature=-avx,-avx2"
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl --bin rustdrive-server
+          mkdir -p dist
+          cp target/x86_64-unknown-linux-musl/release/rustdrive-server dist/rustdrive-linux-amd64
+          strip dist/rustdrive-linux-amd64
+          file dist/rustdrive-linux-amd64
+
+      - name: Enforce binary size <= 20 MB (20971520 bytes)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          bin_path = pathlib.Path("dist/rustdrive-linux-amd64")
+          size = bin_path.stat().st_size
+          max_bytes = 20 * 1024 * 1024
+          print(f"dist/rustdrive-linux-amd64: {size} bytes ({size / (1024 * 1024):.2f} MiB)")
+          assert size <= max_bytes, f"Binary size {size} exceeds 20 MB limit ({max_bytes} bytes)"
+          PY
+
+      - name: Build .deb package (amd64)
+        run: |
+          chmod +x deploy/debian/build-deb.sh
+          ./deploy/debian/build-deb.sh \
+            --version "${{ steps.ver.outputs.pkg_version }}" \
+            --arch amd64 \
+            --bin dist/rustdrive-linux-amd64 \
+            --out-dir dist
+
+      - name: Upload x86_64 release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64-artifacts
+          path: |
+            dist/rustdrive-linux-amd64
+            dist/*.deb
+          if-no-files-found: error
+
+  build-linux-arm64:
+    name: Build Optional Linux aarch64 musl & .deb
+    runs-on: ubuntu-latest
+    needs: build-web
+    if: github.event_name == 'push' || inputs.include_arm64
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download built web/dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Install dpkg & cross toolchain prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dpkg-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cross
+        uses: taiki-e/install-action@cross
+
+      - name: Resolve package version
+        id: ver
+        run: |
+          RAW_TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            RAW_TAG="${{ inputs.version }}"
+          fi
+          PKG_VERSION="${RAW_TAG#v}"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Cross-compile aarch64-unknown-linux-musl binary
+        run: |
+          cross build --release --locked --target aarch64-unknown-linux-musl --bin rustdrive-server
+          mkdir -p dist
+          cp target/aarch64-unknown-linux-musl/release/rustdrive-server dist/rustdrive-linux-arm64
+
+      - name: Enforce binary size <= 20 MB (20971520 bytes)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          bin_path = pathlib.Path("dist/rustdrive-linux-arm64")
+          size = bin_path.stat().st_size
+          max_bytes = 20 * 1024 * 1024
+          print(f"dist/rustdrive-linux-arm64: {size} bytes ({size / (1024 * 1024):.2f} MiB)")
+          assert size <= max_bytes, f"Binary size {size} exceeds 20 MB limit ({max_bytes} bytes)"
+          PY
+
+      - name: Build .deb package (arm64)
+        run: |
+          chmod +x deploy/debian/build-deb.sh
+          ./deploy/debian/build-deb.sh \
+            --version "${{ steps.ver.outputs.pkg_version }}" \
+            --arch arm64 \
+            --bin dist/rustdrive-linux-arm64 \
+            --out-dir dist
+
+      - name: Upload arm64 release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-artifacts
+          path: |
+            dist/rustdrive-linux-arm64
+            dist/*.deb
+
+  build-docker:
+    name: Build Docker Image (linux/amd64)
+    runs-on: ubuntu-latest
+    needs: build-linux-x86_64
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Export Docker OCI tarball for GitHub Release
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          outputs: type=docker,dest=/tmp/rustdrive-docker-linux-amd64.tar
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+
+      - name: Compress and upload Docker image artifact
+        run: |
+          mkdir -p dist
+          gzip -9 -c /tmp/rustdrive-docker-linux-amd64.tar > dist/rustdrive-docker-linux-amd64.tar.gz
+          ls -lh dist/rustdrive-docker-linux-amd64.tar.gz
+
+      - name: Upload Docker tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-amd64-artifact
+          path: dist/rustdrive-docker-linux-amd64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Checksums & Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-web, build-linux-x86_64, build-linux-arm64, build-docker]
+    if: always() && needs.build-web.result == 'success' && needs.build-linux-x86_64.result == 'success' && needs.build-docker.result == 'success'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts
+
+      - name: Consolidate artifacts & generate SHA256SUMS.txt
+        run: |
+          mkdir -p release-assets
+          find downloaded-artifacts -type f \( -name 'rustdrive-linux-*' -o -name '*.deb' -o -name '*.tar.gz' \) -exec cp {} release-assets/ \;
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload consolidated release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustdrive-release-bundle
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

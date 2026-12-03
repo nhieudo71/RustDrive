@@ -1,0 +1,39 @@
+[package]
+name = "rustdrive-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-stream = { workspace = true }
+axum = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true }
+futures-util = { workspace = true }
+mime_guess = { workspace = true }
+rust-embed = { workspace = true }
+rustdrive-core = { path = "../core" }
+rustdrive-db = { path = "../db" }
+rustdrive-storage = { path = "../storage" }
+rustdrive-sysmon = { path = "../sysmon" }
+rustdrive-thumbs = { path = "../thumbs" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+tokio-util = { workspace = true }
+toml = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+http-body-util = { workspace = true }
+image = { workspace = true }
+tempfile = { workspace = true }
+tower = { workspace = true }

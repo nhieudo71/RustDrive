@@ -1,0 +1,36 @@
+# RustDrive Caddy v2 Reverse Proxy Example (/etc/caddy/Caddyfile)
+# Note: Caddy is optional (Tailscale Serve and Cloudflare Quick Tunnel already
+# terminate HTTPS without needing Caddy). Use this if you want local LAN HTTPS
+# or a custom domain reverse proxy directly on port 80/443.
+
+# Option A: Local LAN HTTPS (self-signed internal CA)
+# Replace 192.168.1.50 or nas.local with your server's LAN address.
+# nas.local {
+#     tls internal
+#     import rustdrive_proxy
+# }
+
+# Option B: Custom Domain with automatic Let's Encrypt HTTPS
+drive.example.com {
+    # Disable response buffering so SSE (/api/v1/system/stream) flushes immediately
+    @sse path /api/v1/system/stream
+    reverse_proxy @sse 127.0.0.1:8080 {
+        flush_interval -1
+    }
+
+    # Standard HTTP/API, HTTP Range media streaming, and tus 1.0 chunked uploads
+    reverse_proxy 127.0.0.1:8080 {
+        transport http {
+            read_timeout 5m
+            write_timeout 5m
+        }
+    }
+
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+}

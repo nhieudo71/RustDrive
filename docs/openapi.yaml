@@ -1,0 +1,2360 @@
+openapi: 3.1.0
+info:
+  title: RustDrive API
+  version: 1.0.0
+  summary: Self-hosted NAS API for Web (Svelte 5) and Native Android (Kotlin/Compose)
+  description: |
+    Canonical OpenAPI 3.1.0 contract for RustDrive MVP v1.0.
+    Serves as the single source of truth for:
+    - Rust (Axum) backend handlers & integration tests
+    - Svelte 5 TypeScript API client codegen
+    - Android Kotlin (Retrofit / kotlinx.serialization) client codegen
+
+    Highlights:
+    - Cookie session auth (Web) + revocable Device Bearer Token auth (Android)
+    - Cursor-paginated virtual drive tree (`nodes`), FTS5 search, trash, and public shares
+    - Resumable tus 1.0 uploads (chunks <= 50 MiB for Cloudflare Quick Tunnel compatibility)
+    - HTTP Range (`206 Partial Content`), ETag (`304`), lazy WebP thumbnails, and streaming ZIP downloads
+    - Hardware monitoring (`sysmon`), SMART disk telemetry, 24h/30d history, SSE stream, and ntfy alerting
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://nas.tailnet.ts.net
+    description: Tailscale Serve HTTPS endpoint
+
+tags:
+  - name: System
+    description: Health, discovery, hardware telemetry, SMART disks, alerts, and connectivity
+  - name: Auth
+    description: Initial setup, cookie login/logout, and current user identity
+  - name: Devices
+    description: Android/client device management and single-use QR pairing
+  - name: Nodes
+    description: Files, folders, cursor pagination, copy, trash, and restore
+  - name: Transfers
+    description: Resumable tus 1.0 uploads, HTTP Range downloads, ZIP streaming, and thumbnails
+  - name: Views
+    description: FTS5 search, recent, starred, and trash management
+  - name: Shares
+    description: Public token share links
+  - name: Backup
+    description: Android media backup SHA-256 deduplication check
+  - name: Admin
+    description: Admin user/quota management and personal storage quota
+
+security:
+  - cookieAuth: []
+  - bearerDeviceAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness & readiness health check
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Server is healthy and ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /.well-known/rustdrive:
+    get:
+      tags: [System]
+      summary: Server discovery metadata for Android Connection Manager
+      description: Returns server version and active LAN, Tailscale, and Cloudflare Quick Tunnel URLs.
+      operationId: getWellKnownInfo
+      security: []
+      responses:
+        "200":
+          description: Discovery metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WellKnownInfo"
+
+  /api/v1/auth/setup:
+    post:
+      tags: [Auth]
+      summary: Create initial admin account when no users exist
+      operationId: setupAdmin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupRequest"
+      responses:
+        "201":
+          description: Initial admin created and session cookie issued
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with username and password (issues HttpOnly session cookie)
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated successfully
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Invalidate current session cookie
+      operationId: logout
+      responses:
+        "204":
+          description: Logged out successfully
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get currently authenticated user profile
+      operationId: getMe
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/devices:
+    get:
+      tags: [Devices]
+      summary: List paired devices for the current user (or all if admin)
+      operationId: listDevices
+      responses:
+        "200":
+          description: List of registered devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/devices/pair/init:
+    post:
+      tags: [Devices]
+      summary: Initialize a single-use 5-minute QR pairing token
+      operationId: initDevicePairing
+      responses:
+        "201":
+          description: Pairing token and QR payload created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairInitResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/devices/pair:
+    post:
+      tags: [Devices]
+      summary: Exchange a single-use QR pairing token for a long-lived device bearer token
+      operationId: completeDevicePairing
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairCompleteRequest"
+      responses:
+        "201":
+          description: Device paired successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairCompleteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "410":
+          description: Pairing token expired or already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/devices/{id}:
+    delete:
+      tags: [Devices]
+      summary: Revoke and remove a paired device immediately
+      operationId: revokeDevice
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "204":
+          description: Device revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/nodes/{id}/children:
+    get:
+      tags: [Nodes]
+      summary: List folder children with keyset cursor pagination
+      operationId: listNodeChildren
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Folder ID or literal `"root"` for the user's root directory
+          schema:
+            type: string
+            pattern: "^(root|[0-9]+)$"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, updated_at, size_bytes]
+            default: name
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        "200":
+          description: Paginated list of child nodes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageNodes"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/nodes/folder:
+    post:
+      tags: [Nodes]
+      summary: Create a new folder
+      operationId: createFolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFolderRequest"
+      responses:
+        "201":
+          description: Folder created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/nodes/{id}:
+    get:
+      tags: [Nodes]
+      summary: Get metadata for a single file or folder node
+      operationId: getNode
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "200":
+          description: Node metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Nodes]
+      summary: Rename, move, or star/unstar a node (metadata-only on SSD)
+      operationId: updateNode
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNodeRequest"
+      responses:
+        "200":
+          description: Updated node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Nodes]
+      summary: Move node to trash (soft delete) or permanently delete
+      operationId: deleteNode
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+        - name: permanent
+          in: query
+          required: false
+          description: If true, permanently delete node and reclaim unreferenced HDD blob
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Node trashed or permanently deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/nodes/{id}/copy:
+    post:
+      tags: [Nodes]
+      summary: Copy a file or folder into a target folder
+      operationId: copyNode
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyNodeRequest"
+      responses:
+        "201":
+          description: Copied node created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "507":
+          $ref: "#/components/responses/InsufficientStorage"
+
+  /api/v1/nodes/{id}/restore:
+    post:
+      tags: [Nodes]
+      summary: Restore a trashed node back to active Drive
+      operationId: restoreNode
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "200":
+          description: Restored node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/uploads:
+    post:
+      tags: [Transfers]
+      summary: Create a resumable tus 1.0 upload session
+      description: |
+        Implements tus 1.0 Creation extension. Validates user quota before accepting upload.
+        `Upload-Metadata` accepts comma-separated base64 key-value pairs (`filename`, `mime`, `parent_id`, `sha256`).
+        Maximum chunk size per PATCH is 50 MiB (`52428800` bytes) for Cloudflare Quick Tunnel compatibility.
+      operationId: createUpload
+      parameters:
+        - $ref: "#/components/parameters/TusResumableHeader"
+        - name: Upload-Length
+          in: header
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: Upload-Metadata
+          in: header
+          required: false
+          description: Base64-encoded tus metadata pairs (e.g. `filename YmFvLWNhby5wZGY=,parent_id MQ==`)
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Upload session created
+          headers:
+            Location:
+              description: Upload resource URL (`/api/v1/uploads/{id}`)
+              schema:
+                type: string
+            Tus-Resumable:
+              schema:
+                type: string
+                enum: ["1.0.0"]
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+            Tus-Max-Size:
+              schema:
+                type: integer
+                format: int64
+                example: 52428800
+            Tus-Extension:
+              schema:
+                type: string
+                example: creation,termination
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "412":
+          description: Unsupported Tus-Resumable version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "507":
+          $ref: "#/components/responses/InsufficientStorage"
+
+  /api/v1/uploads/{id}:
+    head:
+      tags: [Transfers]
+      summary: Query current upload byte offset (tus 1.0 HEAD)
+      operationId: getUploadOffset
+      parameters:
+        - $ref: "#/components/parameters/UploadIdParam"
+        - $ref: "#/components/parameters/TusResumableHeader"
+      responses:
+        "200":
+          description: Current offset returned in headers
+          headers:
+            Tus-Resumable:
+              schema:
+                type: string
+                enum: ["1.0.0"]
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+            Upload-Length:
+              schema:
+                type: integer
+                format: int64
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Transfers]
+      summary: Upload a chunk at Upload-Offset (tus 1.0 PATCH, chunk <= 50 MiB)
+      description: |
+        Streams chunk bytes to SSD `tmp/` using a 64-256 KiB buffer.
+        When `Upload-Offset` reaches `Upload-Length`, computes SHA-256, fsyncs, atomically moves
+        the completed blob to HDD `/mnt/data/blobs`, commits the `nodes` row, and updates `used_bytes`.
+      operationId: patchUploadChunk
+      parameters:
+        - $ref: "#/components/parameters/UploadIdParam"
+        - $ref: "#/components/parameters/TusResumableHeader"
+        - name: Upload-Offset
+          in: header
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/offset+octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Chunk appended (or upload finalized)
+          headers:
+            Tus-Resumable:
+              schema:
+                type: string
+                enum: ["1.0.0"]
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+            X-Node-Id:
+              description: Created node ID (present once upload is 100% complete)
+              schema:
+                type: integer
+                format: int64
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          description: Chunk exceeds 50 MiB limit or declared Upload-Length
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "507":
+          $ref: "#/components/responses/InsufficientStorage"
+    delete:
+      tags: [Transfers]
+      summary: Abort and clean up an in-progress tus upload
+      operationId: deleteUpload
+      parameters:
+        - $ref: "#/components/parameters/UploadIdParam"
+        - $ref: "#/components/parameters/TusResumableHeader"
+      responses:
+        "204":
+          description: Upload terminated and temporary file removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/nodes/{id}/content:
+    get:
+      tags: [Transfers]
+      summary: Download or stream file content with HTTP Range & ETag support
+      operationId: downloadNodeContent
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+        - name: Range
+          in: header
+          required: false
+          description: Standard HTTP byte range header (e.g. `bytes=0-1048575`)
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: download
+          in: query
+          required: false
+          description: "If true, sets Content-Disposition: attachment; otherwise inline"
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Full file stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            ETag:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial byte range stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Range:
+              schema:
+                type: string
+                example: bytes 0-1048575/5242880
+            ETag:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: Not Modified (ETag matched)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "416":
+          description: Range Not Satisfiable
+          headers:
+            Content-Range:
+              schema:
+                type: string
+                example: bytes */5242880
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/download/zip:
+    post:
+      tags: [Transfers]
+      summary: Stream multiple files/folders as a ZIP archive without temp disk files
+      operationId: downloadZip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadZipRequest"
+      responses:
+        "200":
+          description: Streaming ZIP archive
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: attachment; filename="rustdrive-download.zip"
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/nodes/{id}/thumb:
+    get:
+      tags: [Transfers]
+      summary: Get or lazily generate a cached WebP thumbnail (SSD cache)
+      operationId: getNodeThumbnail
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [256, 512]
+            default: 256
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: WebP thumbnail image
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: Not Modified
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Thumbnail generation unsupported for this file type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/search:
+    get:
+      tags: [Views]
+      summary: Full-text search across active nodes using SQLite FTS5
+      operationId: searchNodes
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [file, folder]
+        - name: mime_prefix
+          in: query
+          required: false
+          description: Optional MIME prefix filter (e.g. `image/`, `video/`, `application/pdf`)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching active nodes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageNodes"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/recent:
+    get:
+      tags: [Views]
+      summary: List recently updated active files
+      operationId: listRecentNodes
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Recent nodes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageNodes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/starred:
+    get:
+      tags: [Views]
+      summary: List starred active nodes
+      operationId: listStarredNodes
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Starred nodes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageNodes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/trash:
+    get:
+      tags: [Views]
+      summary: List nodes currently in Trash
+      operationId: listTrashedNodes
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Trashed nodes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageNodes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [Views]
+      summary: Permanently empty all items in the user's Trash
+      operationId: emptyTrash
+      responses:
+        "200":
+          description: Trash emptied and quota reclaimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashPurgeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/shares:
+    get:
+      tags: [Shares]
+      summary: List active public share links created by the current user
+      operationId: listShares
+      responses:
+        "200":
+          description: List of shares
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Share"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Shares]
+      summary: Create a public share link for a node
+      operationId: createShare
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShareRequest"
+      responses:
+        "201":
+          description: Share link created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Share"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/shares/{id}:
+    delete:
+      tags: [Shares]
+      summary: Revoke a public share link
+      operationId: deleteShare
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "204":
+          description: Share link revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/s/{token}:
+    get:
+      tags: [Shares]
+      summary: Inspect or download a public share link
+      description: |
+        Returns `PublicShareInfo` JSON by default, or streams file/ZIP content when `download=true`.
+        If the share is password-protected, supply `X-Share-Password` header.
+      operationId: accessPublicShare
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 16
+        - name: X-Share-Password
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: download
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Share metadata (JSON) or full file/ZIP download stream
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicShareInfo"
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial file stream for public share video/resume playback
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          description: Share link has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/backup/check:
+    post:
+      tags: [Backup]
+      summary: Deduplicate Android media backup queue by SHA-256 before uploading
+      operationId: checkBackupItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupCheckRequest"
+      responses:
+        "200":
+          description: List of media IDs not yet backed up on this device
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupCheckResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/system/stats:
+    get:
+      tags: [System]
+      summary: Current snapshot of CPU/coretemp, RAM, disks, network, battery/AC, and services (Admin only)
+      operationId: getSystemStats
+      responses:
+        "200":
+          description: Current hardware & application telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/stream:
+    get:
+      tags: [System]
+      summary: Server-Sent Events stream pushing SystemStats every 2 seconds while dashboard is open (Admin only)
+      operationId: streamSystemStats
+      responses:
+        "200":
+          description: "SSE event stream (event: stats, data: JSON conforming to SystemStats)"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: "Server-Sent Events stream where each data: payload is JSON-serialized SystemStats."
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/history:
+    get:
+      tags: [System]
+      summary: Time-series metrics history from 24h RAM ring buffer or 30d SQLite rollup (Admin only)
+      operationId: getSystemHistory
+      parameters:
+        - name: range
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [24h, 7d, 30d]
+            default: 24h
+      responses:
+        "200":
+          description: Ordered list of metric history points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MetricsHistoryPoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/disks:
+    get:
+      tags: [System]
+      summary: Detailed SSD/HDD partition usage, I/O rates, and SMART health (Admin only)
+      operationId: getSystemDisks
+      responses:
+        "200":
+          description: List of monitored disks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiskInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/alerts:
+    get:
+      tags: [System]
+      summary: Get configured alert rules, thresholds, ntfy topic, and current alert state (Admin only)
+      operationId: getSystemAlerts
+      responses:
+        "200":
+          description: Alert rules and active states
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AlertRule"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [System]
+      summary: Update alert thresholds, enabled flags, cooldowns, or ntfy topic (Admin only)
+      operationId: updateSystemAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAlertsRequest"
+      responses:
+        "200":
+          description: Updated alert rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AlertRule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/connectivity:
+    get:
+      tags: [System]
+      summary: Get LAN, Tailscale, Cloudflare Quick Tunnel, and SSH connectivity status (Admin only)
+      operationId: getSystemConnectivity
+      responses:
+        "200":
+          description: Connectivity status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectivityStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/system/connectivity/notify-tunnel:
+    post:
+      tags: [System]
+      summary: Push current Cloudflare Quick Tunnel URL to ntfy immediately (Admin only)
+      operationId: notifyTunnelUrl
+      responses:
+        "202":
+          description: Notification dispatched via ntfy
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: Quick Tunnel URL unavailable or ntfy dispatch failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: List all NAS user accounts and storage usage (Admin only)
+      operationId: listUsers
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin]
+      summary: Create a new user account with storage quota (Admin only)
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/users/{id}:
+    patch:
+      tags: [Admin]
+      summary: Update user password, role, quota, or disabled status (Admin only)
+      operationId: updateUser
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Admin]
+      summary: Delete a user account and cascade cleanup (Admin only)
+      operationId: deleteUser
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "204":
+          description: User deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/storage:
+    get:
+      tags: [Admin]
+      summary: Get personal storage quota and usage summary for the current user
+      operationId: getMyStorageQuota
+      responses:
+        "200":
+          description: Storage quota summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageQuota"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: rustdrive_session
+      description: HttpOnly session cookie issued by POST /api/v1/auth/login or /api/v1/auth/setup.
+    bearerDeviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: RustDriveDeviceToken
+      description: Long-lived revocable device bearer token issued via QR pairing (POST /api/v1/devices/pair).
+
+  parameters:
+    NumericId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    UploadIdParam:
+      name: id
+      in: path
+      required: true
+      description: UUID of the tus upload session
+      schema:
+        type: string
+        format: uuid
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque keyset pagination cursor from previous response `next_cursor`
+      schema:
+        type: string
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+    TusResumableHeader:
+      name: Tus-Resumable
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: ["1.0.0"]
+
+  responses:
+    BadRequest:
+      description: Invalid request input or path traversal rejected
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient permissions (e.g. non-admin accessing /system/* or /admin/*)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Requested resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Resource conflict (duplicate sibling name, offset mismatch, or setup already done)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InsufficientStorage:
+      description: User quota or underlying disk space exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: QUOTA_EXCEEDED
+        message:
+          type: string
+          example: Upload exceeds user storage quota
+        details:
+          type: [object, "null"]
+          additionalProperties: true
+
+    HealthResponse:
+      type: object
+      required: [status, version, setup_required]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        version:
+          type: string
+          example: 1.0.0
+        setup_required:
+          type: boolean
+
+    SetupRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+
+    Node:
+      type: object
+      required:
+        - id
+        - owner_id
+        - parent_id
+        - name
+        - kind
+        - blob_id
+        - size_bytes
+        - mime
+        - starred
+        - trashed_at
+        - created_at
+        - updated_at
+        - has_thumbnail
+      properties:
+        id:
+          type: integer
+          format: int64
+        owner_id:
+          type: integer
+          format: int64
+        parent_id:
+          type: [integer, "null"]
+          format: int64
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [file, folder]
+        blob_id:
+          type: [integer, "null"]
+          format: int64
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        mime:
+          type: [string, "null"]
+        starred:
+          type: boolean
+        trashed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        has_thumbnail:
+          type: boolean
+
+    CursorPageNodes:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Node"
+        next_cursor:
+          type: [string, "null"]
+        has_more:
+          type: boolean
+        total_count:
+          type: [integer, "null"]
+          format: int64
+
+    CreateFolderRequest:
+      type: object
+      required: [name]
+      properties:
+        parent_id:
+          type: [integer, "null"]
+          format: int64
+          description: Parent folder ID, or null for root directory
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+
+    UpdateNodeRequest:
+      type: object
+      properties:
+        name:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 255
+        parent_id:
+          type: [integer, "null"]
+          format: int64
+        move_to_root:
+          type: [boolean, "null"]
+          description: Set true to move node to root (`parent_id = null`)
+        starred:
+          type: [boolean, "null"]
+
+    CopyNodeRequest:
+      type: object
+      properties:
+        target_parent_id:
+          type: [integer, "null"]
+          format: int64
+          description: Destination folder ID, or null for root directory
+        name:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 255
+
+    DownloadZipRequest:
+      type: object
+      required: [node_ids]
+      properties:
+        node_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int64
+        filename:
+          type: [string, "null"]
+
+    TrashPurgeResponse:
+      type: object
+      required: [deleted_nodes, reclaimed_bytes]
+      properties:
+        deleted_nodes:
+          type: integer
+          format: int64
+        reclaimed_bytes:
+          type: integer
+          format: int64
+
+    User:
+      type: object
+      required:
+        - id
+        - username
+        - role
+        - quota_bytes
+        - used_bytes
+        - disabled
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        role:
+          type: string
+          enum: [admin, user]
+        quota_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 0 indicates unlimited quota
+        used_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        disabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateUserRequest:
+      type: object
+      required: [username, password, role, quota_bytes]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        role:
+          type: string
+          enum: [admin, user]
+        quota_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        password:
+          type: [string, "null"]
+          minLength: 8
+          maxLength: 128
+        role:
+          type: [string, "null"]
+          enum: [admin, user, null]
+        quota_bytes:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+        disabled:
+          type: [boolean, "null"]
+
+    StorageQuota:
+      type: object
+      required: [user_id, quota_bytes, used_bytes, available_bytes, usage_pct]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        quota_bytes:
+          type: integer
+          format: int64
+        used_bytes:
+          type: integer
+          format: int64
+        available_bytes:
+          type: [integer, "null"]
+          format: int64
+          description: Null when quota_bytes is 0 (unlimited)
+        usage_pct:
+          type: [number, "null"]
+          format: double
+
+    Device:
+      type: object
+      required: [id, user_id, name, platform, last_seen_at, revoked_at, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        platform:
+          type: string
+          enum: [android, web, desktop, cli]
+        last_seen_at:
+          type: [string, "null"]
+          format: date-time
+        revoked_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    PairInitResponse:
+      type: object
+      required: [pairing_token, qr_payload, expires_at, ttl_seconds]
+      properties:
+        pairing_token:
+          type: string
+        qr_payload:
+          type: string
+          description: JSON string encoded inside the QR code containing endpoints and pairing_token
+        expires_at:
+          type: string
+          format: date-time
+        ttl_seconds:
+          type: integer
+          example: 300
+
+    PairCompleteRequest:
+      type: object
+      required: [pairing_token, device_name]
+      properties:
+        pairing_token:
+          type: string
+        device_name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        platform:
+          type: string
+          enum: [android, web, desktop, cli]
+          default: android
+
+    PairCompleteResponse:
+      type: object
+      required: [device, device_token, user, well_known]
+      properties:
+        device:
+          $ref: "#/components/schemas/Device"
+        device_token:
+          type: string
+          description: Plaintext bearer token returned once; store in Android Keystore
+        user:
+          $ref: "#/components/schemas/User"
+        well_known:
+          $ref: "#/components/schemas/WellKnownInfo"
+
+    Share:
+      type: object
+      required:
+        - id
+        - node_id
+        - node_name
+        - node_kind
+        - created_by
+        - token
+        - has_password
+        - allow_download
+        - expires_at
+        - created_at
+        - share_url
+      properties:
+        id:
+          type: integer
+          format: int64
+        node_id:
+          type: integer
+          format: int64
+        node_name:
+          type: string
+        node_kind:
+          type: string
+          enum: [file, folder]
+        created_by:
+          type: integer
+          format: int64
+        token:
+          type: string
+        has_password:
+          type: boolean
+        allow_download:
+          type: boolean
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        share_url:
+          type: string
+
+    CreateShareRequest:
+      type: object
+      required: [node_id]
+      properties:
+        node_id:
+          type: integer
+          format: int64
+        password:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 128
+        allow_download:
+          type: boolean
+          default: true
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+
+    PublicShareInfo:
+      type: object
+      required:
+        - token
+        - node_name
+        - node_kind
+        - size_bytes
+        - mime
+        - requires_password
+        - allow_download
+        - expires_at
+        - download_url
+      properties:
+        token:
+          type: string
+        node_name:
+          type: string
+        node_kind:
+          type: string
+          enum: [file, folder]
+        size_bytes:
+          type: integer
+          format: int64
+        mime:
+          type: [string, "null"]
+        requires_password:
+          type: boolean
+        allow_download:
+          type: boolean
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        download_url:
+          type: string
+
+    BackupCheckItem:
+      type: object
+      required: [media_id, sha256]
+      properties:
+        media_id:
+          type: string
+        sha256:
+          type: string
+          pattern: "^[0-9a-fA-F]{64}$"
+
+    BackupCheckRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/BackupCheckItem"
+
+    BackupCheckResponse:
+      type: object
+      required: [missing_media_ids, existing_count, missing_count]
+      properties:
+        missing_media_ids:
+          type: array
+          items:
+            type: string
+        existing_count:
+          type: integer
+        missing_count:
+          type: integer
+
+    CpuInfo:
+      type: object
+      required:
+        - brand
+        - cores_logical
+        - usage_pct
+        - per_core_pct
+        - load_avg_1m
+        - load_avg_5m
+        - load_avg_15m
+        - freq_mhz
+        - temp_package_c
+        - per_core_temp_c
+        - temp_summary
+      properties:
+        brand:
+          type: string
+          example: Intel(R) Core(TM) i7-620M CPU @ 2.67GHz
+        cores_logical:
+          type: integer
+        usage_pct:
+          type: number
+          format: double
+        per_core_pct:
+          type: array
+          items:
+            type: number
+            format: double
+        load_avg_1m:
+          type: number
+          format: double
+        load_avg_5m:
+          type: number
+          format: double
+        load_avg_15m:
+          type: number
+          format: double
+        freq_mhz:
+          type: [integer, "null"]
+        temp_package_c:
+          type: [number, "null"]
+          format: double
+          description: Null in VMs/CI without coretemp or thermal_zone sensors
+        per_core_temp_c:
+          type: array
+          items:
+            type: number
+            format: double
+        temp_summary:
+          type: string
+          description: Formatted temperature or "N/A" when sensor unavailable
+          example: "58.0°C"
+
+    MemoryInfo:
+      type: object
+      required:
+        - total_bytes
+        - used_bytes
+        - available_bytes
+        - cached_bytes
+        - swap_total_bytes
+        - swap_used_bytes
+        - used_pct
+      properties:
+        total_bytes:
+          type: integer
+          format: int64
+        used_bytes:
+          type: integer
+          format: int64
+        available_bytes:
+          type: integer
+          format: int64
+        cached_bytes:
+          type: integer
+          format: int64
+        swap_total_bytes:
+          type: integer
+          format: int64
+        swap_used_bytes:
+          type: integer
+          format: int64
+        used_pct:
+          type: number
+          format: double
+
+    SmartInfo:
+      type: object
+      required:
+        - device
+        - model
+        - serial
+        - health_status
+        - temperature_c
+        - reallocated_sectors
+        - power_on_hours
+        - wear_percent
+        - collected_at
+        - summary
+      properties:
+        device:
+          type: string
+          example: /dev/sdb
+        model:
+          type: [string, "null"]
+        serial:
+          type: [string, "null"]
+        health_status:
+          type: string
+          enum: [PASSED, FAILED, UNKNOWN]
+        temperature_c:
+          type: [number, "null"]
+          format: double
+        reallocated_sectors:
+          type: [integer, "null"]
+          format: int64
+        power_on_hours:
+          type: [integer, "null"]
+          format: int64
+        wear_percent:
+          type: [integer, "null"]
+        collected_at:
+          type: [string, "null"]
+          format: date-time
+        summary:
+          type: string
+          example: PASSED
+
+    DiskInfo:
+      type: object
+      required:
+        - mount_point
+        - device_name
+        - fs_type
+        - role
+        - total_bytes
+        - used_bytes
+        - available_bytes
+        - used_pct
+        - inodes_total
+        - inodes_used
+        - read_bytes_per_sec
+        - write_bytes_per_sec
+        - smart
+      properties:
+        mount_point:
+          type: string
+          example: /mnt/data
+        device_name:
+          type: string
+          example: /dev/sdb1
+        fs_type:
+          type: string
+          example: ext4
+        role:
+          type: string
+          enum: [ssd, hdd, other]
+        total_bytes:
+          type: integer
+          format: int64
+        used_bytes:
+          type: integer
+          format: int64
+        available_bytes:
+          type: integer
+          format: int64
+        used_pct:
+          type: number
+          format: double
+        inodes_total:
+          type: [integer, "null"]
+          format: int64
+        inodes_used:
+          type: [integer, "null"]
+          format: int64
+        read_bytes_per_sec:
+          type: integer
+          format: int64
+        write_bytes_per_sec:
+          type: integer
+          format: int64
+        smart:
+          oneOf:
+            - $ref: "#/components/schemas/SmartInfo"
+            - type: "null"
+
+    PowerInfo:
+      type: object
+      required: [on_ac, battery_present, battery_pct, status, energy_now_wh, energy_full_wh, summary]
+      properties:
+        on_ac:
+          type: [boolean, "null"]
+        battery_present:
+          type: boolean
+        battery_pct:
+          type: [number, "null"]
+          format: double
+        status:
+          type: [string, "null"]
+          description: Charging, Discharging, Full, or Not charging
+        energy_now_wh:
+          type: [number, "null"]
+          format: double
+        energy_full_wh:
+          type: [number, "null"]
+          format: double
+        summary:
+          type: string
+          description: Human-readable status or "N/A" when power_supply sensors absent
+          example: AC · 100%
+
+    NetworkInfo:
+      type: object
+      required: [rx_bytes_per_sec, tx_bytes_per_sec, total_rx_bytes, total_tx_bytes]
+      properties:
+        rx_bytes_per_sec:
+          type: integer
+          format: int64
+        tx_bytes_per_sec:
+          type: integer
+          format: int64
+        total_rx_bytes:
+          type: integer
+          format: int64
+        total_tx_bytes:
+          type: integer
+          format: int64
+
+    ServiceStatus:
+      type: object
+      required: [name, active, state]
+      properties:
+        name:
+          type: string
+        active:
+          type: boolean
+        state:
+          type: string
+          example: active
+
+    AppStats:
+      type: object
+      required: [rss_bytes, active_uploads, total_users, total_used_bytes]
+      properties:
+        rss_bytes:
+          type: integer
+          format: int64
+        active_uploads:
+          type: integer
+        total_users:
+          type: integer
+        total_used_bytes:
+          type: integer
+          format: int64
+
+    SystemStats:
+      type: object
+      required:
+        - collected_at
+        - hostname
+        - os
+        - uptime_seconds
+        - cpu
+        - memory
+        - disks
+        - network
+        - power
+        - services
+        - app_stats
+      properties:
+        collected_at:
+          type: string
+          format: date-time
+        hostname:
+          type: string
+        os:
+          type: string
+        uptime_seconds:
+          type: integer
+          format: int64
+        cpu:
+          $ref: "#/components/schemas/CpuInfo"
+        memory:
+          $ref: "#/components/schemas/MemoryInfo"
+        disks:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiskInfo"
+        network:
+          $ref: "#/components/schemas/NetworkInfo"
+        power:
+          $ref: "#/components/schemas/PowerInfo"
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceStatus"
+        app_stats:
+          $ref: "#/components/schemas/AppStats"
+
+    TailscaleStatus:
+      type: object
+      required: [installed, running, hostname, url]
+      properties:
+        installed:
+          type: boolean
+        running:
+          type: boolean
+        hostname:
+          type: [string, "null"]
+        url:
+          type: [string, "null"]
+
+    QuickTunnelStatus:
+      type: object
+      required: [running, url, updated_at]
+      properties:
+        running:
+          type: boolean
+        url:
+          type: [string, "null"]
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+
+    SshStatus:
+      type: object
+      required: [running, port, key_only, lan_host, tailscale_host]
+      properties:
+        running:
+          type: boolean
+        port:
+          type: integer
+          default: 22
+        key_only:
+          type: boolean
+        lan_host:
+          type: [string, "null"]
+        tailscale_host:
+          type: [string, "null"]
+
+    ConnectivityStatus:
+      type: object
+      required: [lan_url, tailscale, quick_tunnel, ssh]
+      properties:
+        lan_url:
+          type: [string, "null"]
+        tailscale:
+          $ref: "#/components/schemas/TailscaleStatus"
+        quick_tunnel:
+          $ref: "#/components/schemas/QuickTunnelStatus"
+        ssh:
+          $ref: "#/components/schemas/SshStatus"
+
+    AlertRule:
+      type: object
+      required:
+        - id
+        - metric
+        - threshold
+        - duration_sec
+        - enabled
+        - ntfy_topic
+        - cooldown_sec
+        - active
+        - last_triggered_at
+        - last_value
+      properties:
+        id:
+          type: integer
+          format: int64
+        metric:
+          type: string
+          example: cpu_temp_c
+        threshold:
+          type: number
+          format: double
+        duration_sec:
+          type: integer
+        enabled:
+          type: boolean
+        ntfy_topic:
+          type: [string, "null"]
+        cooldown_sec:
+          type: integer
+        active:
+          type: boolean
+        last_triggered_at:
+          type: [string, "null"]
+          format: date-time
+        last_value:
+          type: [number, "null"]
+          format: double
+
+    AlertRuleUpdate:
+      type: object
+      required: [metric]
+      properties:
+        metric:
+          type: string
+        threshold:
+          type: [number, "null"]
+          format: double
+        duration_sec:
+          type: [integer, "null"]
+          minimum: 0
+        enabled:
+          type: [boolean, "null"]
+        cooldown_sec:
+          type: [integer, "null"]
+          minimum: 0
+
+    UpdateAlertsRequest:
+      type: object
+      properties:
+        ntfy_topic:
+          type: [string, "null"]
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertRuleUpdate"
+
+    MetricsHistoryPoint:
+      type: object
+      required:
+        - ts
+        - cpu_temp_max
+        - cpu_pct_avg
+        - ram_used_pct
+        - disk_ssd_used_pct
+        - disk_hdd_used_pct
+        - battery_pct_min
+      properties:
+        ts:
+          type: string
+          format: date-time
+        cpu_temp_max:
+          type: [number, "null"]
+          format: double
+        cpu_pct_avg:
+          type: number
+          format: double
+        ram_used_pct:
+          type: number
+          format: double
+        disk_ssd_used_pct:
+          type: number
+          format: double
+        disk_hdd_used_pct:
+          type: [number, "null"]
+          format: double
+        battery_pct_min:
+          type: [number, "null"]
+          format: double
+
+    WellKnownEndpoints:
+      type: object
+      required: [lan, tailscale, quick_tunnel]
+      properties:
+        lan:
+          type: [string, "null"]
+        tailscale:
+          type: [string, "null"]
+        quick_tunnel:
+          type: [string, "null"]
+
+    WellKnownInfo:
+      type: object
+      required: [service, version, server_name, endpoints, tus_max_chunk_bytes]
+      properties:
+        service:
+          type: string
+          enum: [rustdrive]
+        version:
+          type: string
+          example: 1.0.0
+        server_name:
+          type: string
+        endpoints:
+          $ref: "#/components/schemas/WellKnownEndpoints"
+        tus_max_chunk_bytes:
+          type: integer
+          format: int64
+          example: 52428800

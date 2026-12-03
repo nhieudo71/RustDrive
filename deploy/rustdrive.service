@@ -1,0 +1,46 @@
+[Unit]
+Description=RustDrive Personal NAS Server
+Documentation=https://github.com/rustdrive/rustdrive
+After=network-online.target local-fs.target systemd-tmpfiles-setup.service
+Wants=network-online.target
+# Uncomment if /mnt/data is a dedicated HDD partition in /etc/fstab:
+# RequiresMountsFor=/mnt/data
+
+[Service]
+Type=simple
+User=rustdrive
+Group=rustdrive
+Environment=RUSTDRIVE_ADDR=0.0.0.0:8080
+Environment=RUSTDRIVE_CONFIG=/etc/rustdrive/rustdrive.toml
+Environment=RUSTDRIVE_QUICK_TUNNEL_URL_PATH=/run/rustdrive/tunnel/quick-tunnel-url
+Environment=RUSTDRIVE_SMART_JSON_PATH=/run/rustdrive/smart.json
+Environment=RUST_LOG=rustdrive_server=info,tower_http=warn
+EnvironmentFile=-/etc/rustdrive/rustdrive.env
+ExecStart=/usr/local/bin/rustdrive serve --config /etc/rustdrive/rustdrive.toml
+
+StateDirectory=rustdrive
+CacheDirectory=rustdrive
+
+Nice=0
+LimitNOFILE=65536
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# Systemd Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ReadWritePaths=/var/lib/rustdrive /mnt/data/blobs /var/cache/rustdrive
+ReadOnlyPaths=/etc/rustdrive -/run/rustdrive /sys/class/hwmon /sys/class/thermal /sys/class/power_supply
+
+[Install]
+WantedBy=multi-user.target

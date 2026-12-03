@@ -1,0 +1,62 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    if ! getent group rustdrive >/dev/null 2>&1; then
+      addgroup --system rustdrive
+    fi
+    if ! getent passwd rustdrive >/dev/null 2>&1; then
+      adduser --system --ingroup rustdrive --no-create-home \
+        --home /var/lib/rustdrive --shell /usr/sbin/nologin rustdrive
+    fi
+
+    install -d -o rustdrive -g rustdrive -m 0750 /var/lib/rustdrive
+    install -d -o rustdrive -g rustdrive -m 0750 /var/lib/rustdrive/tmp
+    install -d -o rustdrive -g rustdrive -m 0750 /var/cache/rustdrive
+    install -d -o rustdrive -g rustdrive -m 0750 /var/cache/rustdrive/thumbs
+    install -d -o rustdrive -g rustdrive -m 0750 /mnt/data/blobs
+    install -d -o rustdrive -g rustdrive -m 0750 /mnt/data/backups
+    install -d -o root -g rustdrive -m 0750 /etc/rustdrive
+
+    # Ensure /run/rustdrive is root:rustdrive 0750 (prevents unprivileged symlink planting)
+    # and /run/rustdrive/tunnel is rustdrive:rustdrive 0750
+    if command -v systemd-tmpfiles >/dev/null 2>&1 && [ -f /etc/tmpfiles.d/rustdrive.conf ]; then
+      systemd-tmpfiles --create /etc/tmpfiles.d/rustdrive.conf >/dev/null 2>&1 || true
+    fi
+    install -d -o root -g rustdrive -m 0750 /run/rustdrive
+    install -d -o rustdrive -g rustdrive -m 0750 /run/rustdrive/tunnel
+
+    if [ ! -f /etc/rustdrive/rustdrive.toml ] && [ -f /etc/rustdrive/rustdrive.toml.example ]; then
+      cp /etc/rustdrive/rustdrive.toml.example /etc/rustdrive/rustdrive.toml
+      # Generate random high-entropy ntfy_topic matching ^[A-Za-z0-9_-]{8,64}$
+      if command -v python3 >/dev/null 2>&1; then
+        python3 - <<'PY'
+import pathlib, re, secrets
+p = pathlib.Path("/etc/rustdrive/rustdrive.toml")
+text = p.read_text(encoding="utf-8")
+topic = "rustdrive-" + secrets.token_hex(12)
+text = re.sub(
+    r'^ntfy_topic\s*=\s*".*?"',
+    f'ntfy_topic = "{topic}"',
+    text,
+    count=1,
+    flags=re.MULTILINE,
+)
+p.write_text(text, encoding="utf-8")
+PY
+      fi
+      chown root:rustdrive /etc/rustdrive/rustdrive.toml
+      chmod 0640 /etc/rustdrive/rustdrive.toml
+    fi
+
+    if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+      systemctl enable rustdrive.service rustdrive-smart.timer >/dev/null 2>&1 || true
+      systemctl restart rustdrive-smart.timer >/dev/null 2>&1 || true
+      systemctl restart rustdrive.service >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+
+exit 0

@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  remove|deconfigure)
+    if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+      systemctl stop rustdrive.service >/dev/null 2>&1 || true
+      systemctl disable rustdrive.service >/dev/null 2>&1 || true
+      systemctl stop rustdrive-smart.timer >/dev/null 2>&1 || true
+      systemctl disable rustdrive-smart.timer >/dev/null 2>&1 || true
+      systemctl stop cloudflared-quick.service >/dev/null 2>&1 || true
+      systemctl disable cloudflared-quick.service >/dev/null 2>&1 || true
+    fi
+    ;;
+  upgrade|failed-upgrade)
+    ;;
+esac
+
+exit 0

@@ -11,7 +11,7 @@ UFW_SCRIPT="${SCRIPT_DIR}/ufw-setup.sh"
 
 TARGET_USERS="${SSH_USERS:-}"
 LAN_CIDR="${LAN_CIDR:-}"
-APP_PORT="${APP_PORT:-8080}"
+APP_PORT="${APP_PORT:-8181}"
 SKIP_UFW=0
 ASSUME_YES=0
 
@@ -22,7 +22,7 @@ Usage: sudo ./apply-ssh-hardening.sh [OPTIONS]
 Options:
   --user <user[,user2]>  Allowed SSH user(s). Defaults to SUDO_USER.
   --lan-cidr <CIDR>      LAN subnet passed to ufw-setup.sh.
-  --app-port <PORT>      RustDrive HTTP port for ufw-setup.sh (default: 8080).
+  --app-port <PORT>      RustDrive HTTP port for ufw-setup.sh (default: 8181).
   --skip-ufw             Skip configuring UFW firewall rules.
   --yes                  Non-interactive mode.
   -h, --help             Show this help message.

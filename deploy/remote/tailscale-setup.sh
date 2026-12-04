@@ -3,12 +3,12 @@ set -euo pipefail
 
 # RustDrive Tailscale Setup for Ubuntu Server 22.04 / 24.04
 # Installs Tailscale, runs `tailscale up --ssh` (optional), and configures
-# `tailscale serve --bg http://127.0.0.1:8080` for fixed HTTPS access.
+# `tailscale serve --bg http://127.0.0.1:8181` for fixed HTTPS access.
 
 TS_HOSTNAME="${TS_HOSTNAME:-nas}"
 TS_ENABLE_SSH=1
 TS_AUTHKEY="${TS_AUTHKEY:-}"
-UPSTREAM_PORT="${UPSTREAM_PORT:-8080}"
+UPSTREAM_PORT="${UPSTREAM_PORT:-8181}"
 
 usage() {
   cat <<'EOF'
@@ -19,7 +19,7 @@ Options:
   --ssh               Enable Tailscale SSH (`tailscale up --ssh`, default).
   --no-ssh            Do not enable Tailscale SSH.
   --authkey <key>     Optional Tailscale auth key for unattended login.
-  --port <port>       Local RustDrive HTTP port to proxy (default: 8080).
+  --port <port>       Local RustDrive HTTP port to proxy (default: 8181).
   -h, --help          Show this help message.
 EOF
 }

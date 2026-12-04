@@ -50,14 +50,14 @@ COPY deploy/rustdrive.toml.example /etc/rustdrive/rustdrive.toml
 USER rustdrive
 WORKDIR /var/lib/rustdrive
 
-ENV RUSTDRIVE_ADDR=0.0.0.0:8080
+ENV RUSTDRIVE_ADDR=0.0.0.0:8181
 ENV RUSTDRIVE_CONFIG=/etc/rustdrive/rustdrive.toml
 
 VOLUME ["/var/lib/rustdrive", "/var/cache/rustdrive", "/mnt/data/blobs"]
-EXPOSE 8080
+EXPOSE 8181
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+    CMD curl -fsS http://127.0.0.1:8181/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/rustdrive"]
 CMD ["serve", "--config", "/etc/rustdrive/rustdrive.toml"]

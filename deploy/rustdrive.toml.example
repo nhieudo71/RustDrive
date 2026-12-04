@@ -4,7 +4,7 @@
 
 [server]
 server_name = "RustDrive"
-bind_addr = "0.0.0.0:8080"
+bind_addr = "0.0.0.0:8181"
 # Match 2C/4T threads on Core i7-620M to keep VmRSS <= 30 MB idle
 worker_threads = 4
 # Explicit CORS origins (empty = same-origin only, recommended for embedded Web UI)

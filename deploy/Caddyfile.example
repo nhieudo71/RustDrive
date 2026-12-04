@@ -14,12 +14,12 @@
 drive.example.com {
     # Disable response buffering so SSE (/api/v1/system/stream) flushes immediately
     @sse path /api/v1/system/stream
-    reverse_proxy @sse 127.0.0.1:8080 {
+    reverse_proxy @sse 127.0.0.1:8181 {
         flush_interval -1
     }
 
     # Standard HTTP/API, HTTP Range media streaming, and tus 1.0 chunked uploads
-    reverse_proxy 127.0.0.1:8080 {
+    reverse_proxy 127.0.0.1:8181 {
         transport http {
             read_timeout 5m
             write_timeout 5m

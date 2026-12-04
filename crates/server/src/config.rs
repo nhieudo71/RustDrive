@@ -33,7 +33,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            bind_addr: "0.0.0.0:8080".parse().expect("valid default socket addr"),
+            bind_addr: "0.0.0.0:8181".parse().expect("valid default socket addr"),
             worker_threads: 4,
             server_name: "RustDrive".to_string(),
             db_path: PathBuf::from("data/rustdrive.db"),
@@ -481,6 +481,7 @@ mod tests {
     fn parses_deploy_toml_example_and_nested_and_flat_schemas() {
         let example_toml = include_str!("../../../deploy/rustdrive.toml.example");
         let parsed = AppConfig::from_toml_str(example_toml).expect("parse rustdrive.toml.example");
+        assert_eq!(parsed.bind_addr.port(), 8181);
         assert_eq!(
             parsed.db_path,
             PathBuf::from("/var/lib/rustdrive/rustdrive.db")

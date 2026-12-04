@@ -10,7 +10,7 @@ Wants=network-online.target
 Type=simple
 User=rustdrive
 Group=rustdrive
-Environment=RUSTDRIVE_ADDR=0.0.0.0:8080
+Environment=RUSTDRIVE_ADDR=0.0.0.0:8181
 Environment=RUSTDRIVE_CONFIG=/etc/rustdrive/rustdrive.toml
 Environment=RUSTDRIVE_QUICK_TUNNEL_URL_PATH=/run/rustdrive/tunnel/quick-tunnel-url
 Environment=RUSTDRIVE_SMART_JSON_PATH=/run/rustdrive/smart.json

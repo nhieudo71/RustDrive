@@ -6,7 +6,7 @@ set -euo pipefail
 # Denies all public/Internet SSH access.
 
 LAN_CIDR="${LAN_CIDR:-}"
-APP_PORT="${APP_PORT:-8080}"
+APP_PORT="${APP_PORT:-8181}"
 ASSUME_YES=0
 
 usage() {
@@ -15,7 +15,7 @@ Usage: sudo ./ufw-setup.sh [OPTIONS]
 
 Options:
   --lan-cidr <CIDR>   Explicit LAN IPv4 CIDR (e.g. 192.168.1.0/24). Auto-detected if omitted.
-  --app-port <PORT>   RustDrive HTTP port to allow on LAN & tailscale0 (default: 8080).
+  --app-port <PORT>   RustDrive HTTP port to allow on LAN & tailscale0 (default: 8181).
   --yes               Non-interactive mode (skip confirmation prompt).
   -h, --help          Show this help message.
 EOF

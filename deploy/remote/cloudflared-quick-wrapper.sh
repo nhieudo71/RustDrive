@@ -7,7 +7,7 @@ set -euo pipefail
 # /run/rustdrive/tunnel/quick-tunnel-url (0640, owned by rustdrive:rustdrive)
 # using mktemp inside /run/rustdrive/tunnel.
 
-UPSTREAM_URL="${RUSTDRIVE_UPSTREAM_URL:-http://127.0.0.1:8080}"
+UPSTREAM_URL="${RUSTDRIVE_UPSTREAM_URL:-http://127.0.0.1:8181}"
 TUNNEL_DIR="${RUSTDRIVE_TUNNEL_DIR:-/run/rustdrive/tunnel}"
 URL_FILE="${RUSTDRIVE_QUICK_TUNNEL_FILE:-${TUNNEL_DIR}/quick-tunnel-url}"
 CLOUDFLARED_BIN="${CLOUDFLARED_BIN:-$(command -v cloudflared || true)}"

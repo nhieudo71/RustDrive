@@ -14,7 +14,7 @@ DEB_PATH="${DEB_PATH:-}"
 USE_DEB="${USE_DEB:-0}"
 GITHUB_REPO="${GITHUB_REPO:-rustdrive/rustdrive}"
 HDD_MOUNT="${HDD_MOUNT:-/mnt/data}"
-APP_PORT="${APP_PORT:-8080}"
+APP_PORT="${APP_PORT:-8181}"
 CLOUDFLARED_SHA256="${CLOUDFLARED_SHA256:-}"
 ASSUME_YES=0
 
@@ -34,7 +34,7 @@ Options:
   --use-deb                Download and verify release .deb instead of raw binary.
   --version <tag>          GitHub release tag to download (default: latest).
   --hdd-mount <path>       HDD mountpoint for blobs & backups (default: /mnt/data).
-  --port <port>            HTTP bind port (default: 8080).
+  --port <port>            HTTP bind port (default: 8181).
   --with-tailscale         Enable Tailscale setup without prompting.
   --without-tailscale      Skip Tailscale setup.
   --with-quick-tunnel      Enable Cloudflare Quick Tunnel without prompting.
@@ -133,17 +133,19 @@ install_cloudflared_verified() {
   local expected_sha="${CLOUDFLARED_SHA256}"
 
   if [[ -z "$expected_sha" ]]; then
-    expected_sha="$(curl -fsSL "https://api.github.com/repos/cloudflare/cloudflared/releases/latest" \
-      | python3 - "$deb_name" <<'PY'
+    local release_json
+    release_json="$(curl -fsSL "https://api.github.com/repos/cloudflare/cloudflared/releases/latest" || true)"
+    if [[ -n "$release_json" ]]; then
+      expected_sha="$(python3 -c '
 import json, re, sys
 name = sys.argv[1]
-data = json.load(sys.stdin)
+data = json.loads(sys.argv[2])
 body = data.get("body") or ""
 m = re.search(rf"{re.escape(name)}[^0-9a-fA-F]*([0-9a-fA-F]{{64}})", body)
 if m:
     print(m.group(1).lower())
-PY
-    )" || true
+' "$deb_name" "$release_json" || true)"
+    fi
   fi
 
   if [[ -n "$expected_sha" ]]; then
@@ -168,7 +170,7 @@ PY
   mkdir -p --mode=0755 /usr/share/keyrings
   curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
     | tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-  echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared ${codename} main" \
+  echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
     | tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cloudflared
@@ -296,7 +298,7 @@ import pathlib, re, sys
 src, dst, hdd_mount, port, topic = sys.argv[1:]
 text = pathlib.Path(src).read_text(encoding="utf-8")
 text = re.sub(
-    r'^bind_addr\s*=\s*"0\.0\.0\.0:8080"',
+    r'^bind_addr\s*=\s*"0\.0\.0\.0:(?:8080|8181)"',
     f'bind_addr = "0.0.0.0:{port}"',
     text,
     count=1,
@@ -342,7 +344,7 @@ install -m 0644 "${SCRIPT_DIR}/rustdrive-smart.service" /etc/systemd/system/rust
 install -m 0644 "${SCRIPT_DIR}/rustdrive-smart.timer" /etc/systemd/system/rustdrive-smart.timer
 
 sed -e "s|/mnt/data/blobs|${HDD_MOUNT}/blobs|g" \
-    -e "s|0.0.0.0:8080|0.0.0.0:${APP_PORT}|g" \
+    -e "s|0.0.0.0:8181|0.0.0.0:${APP_PORT}|g" \
     "${SCRIPT_DIR}/rustdrive.service" > /etc/systemd/system/rustdrive.service
 chmod 0644 /etc/systemd/system/rustdrive.service
 
@@ -359,7 +361,7 @@ fi
 if prompt_yn "$WITH_QUICK_TUNNEL" "Install and enable Cloudflare Quick Tunnel (*.trycloudflare.com)?" "y"; then
   install_cloudflared_verified "$DEB_ARCH"
   install -m 0755 "${SCRIPT_DIR}/remote/cloudflared-quick-wrapper.sh" /usr/local/bin/cloudflared-quick-wrapper.sh
-  sed "s|http://127.0.0.1:8080|http://127.0.0.1:${APP_PORT}|g" \
+  sed "s|http://127.0.0.1:8181|http://127.0.0.1:${APP_PORT}|g" \
     "${SCRIPT_DIR}/remote/cloudflared-quick.service" > /etc/systemd/system/cloudflared-quick.service
   chmod 0644 /etc/systemd/system/cloudflared-quick.service
   systemctl daemon-reload

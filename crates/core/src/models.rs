@@ -401,3 +401,62 @@ pub struct UpdateUserRequest {
     pub quota_bytes: Option<i64>,
     pub disabled: Option<bool>,
 }
+
+/// Request payload for `POST /api/v1/account/password`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+/// Public session metadata returned by `GET /api/v1/account/sessions`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub session_id: String,
+    pub user_agent: String,
+    pub ip_hint: String,
+    pub created_at: String,
+    pub last_seen_at: String,
+    pub expires_at: String,
+    pub is_current: bool,
+}
+
+/// Request payload for `POST /api/v1/auth/logout-all`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LogoutAllRequest {
+    pub keep_current: Option<bool>,
+}
+
+/// Response payload for `POST /api/v1/auth/logout-all`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogoutAllResponse {
+    pub revoked_sessions: u64,
+}
+
+/// Per-category storage breakdown for `GET /api/v1/account/storage-breakdown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageBreakdown {
+    pub images_bytes: i64,
+    pub videos_bytes: i64,
+    pub documents_bytes: i64,
+    pub other_bytes: i64,
+    pub trash_bytes: i64,
+    pub total_used_bytes: i64,
+    pub quota_bytes: i64,
+}
+
+/// Server-wide HDD and user quota allocation summary for `GET /api/v1/admin/storage-summary`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminStorageSummary {
+    pub total_hdd_bytes: i64,
+    pub free_hdd_bytes: i64,
+    pub allocated_quota_bytes: i64,
+    pub total_used_bytes: i64,
+    pub user_count: i64,
+}
+
+/// Response payload for `POST /api/v1/admin/users/{id}/revoke-sessions`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevokeSessionsResponse {
+    pub revoked_sessions: u64,
+}

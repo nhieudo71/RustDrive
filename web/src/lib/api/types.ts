@@ -374,3 +374,52 @@ export interface MetricsHistoryPoint {
   disk_hdd_used_pct: number | null;
   battery_pct_min: number | null;
 }
+
+/* ==========================================================================
+   Gói 1 — Account, Sessions, Storage Breakdown & Admin Storage Summary
+   ========================================================================== */
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface SessionInfo {
+  session_id: string;
+  user_agent: string;
+  ip_hint: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  is_current: boolean;
+}
+
+export interface LogoutAllRequest {
+  keep_current?: boolean;
+}
+
+export interface LogoutAllResponse {
+  revoked_sessions: number;
+}
+
+export interface StorageBreakdown {
+  images_bytes: number;
+  videos_bytes: number;
+  documents_bytes: number;
+  other_bytes: number;
+  trash_bytes: number;
+  total_used_bytes: number;
+  quota_bytes: number;
+}
+
+export interface RevokeUserSessionsResponse {
+  revoked_sessions: number;
+}
+
+export interface AdminStorageSummary {
+  total_hdd_bytes: number;
+  free_hdd_bytes: number;
+  allocated_quota_bytes: number;
+  total_used_bytes: number;
+  user_count: number;
+}

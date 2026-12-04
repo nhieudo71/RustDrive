@@ -139,8 +139,8 @@
   }
 </script>
 
-<div class="flex-1 flex flex-col min-h-0">
-  <header class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--color-border-subtle);">
+<div class="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+  <header class="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--color-border-subtle);">
     <h1 class="text-lg font-medium">
       {mode === 'recent' ? 'Gần đây' : mode === 'starred' ? 'Có sao' : 'Đã chia sẻ'}
     </h1>

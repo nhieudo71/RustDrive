@@ -1,5 +1,7 @@
 import type {
+  AdminStorageSummary,
   AlertRule,
+  ChangePasswordRequest,
   ConnectivityStatus,
   CopyNodeRequest,
   CreateFolderRequest,
@@ -12,13 +14,17 @@ import type {
   HistoryRange,
   ListChildrenParams,
   LoginRequest,
+  LogoutAllResponse,
   MetricsHistoryPoint,
   Node,
   PairInitResponse,
   PublicShareInfo,
+  RevokeUserSessionsResponse,
   SearchParams,
+  SessionInfo,
   SetupRequest,
   Share,
+  StorageBreakdown,
   StorageQuota,
   SystemStats,
   TrashPurgeResponse,
@@ -236,6 +242,27 @@ let MOCK_DEVICES: Device[] = [
     last_seen_at: nowIso(-86_400_000 * 3),
     revoked_at: null,
     created_at: nowIso(-86_400_000 * 30),
+  },
+];
+
+let MOCK_SESSIONS: SessionInfo[] = [
+  {
+    session_id: 'sess_current_1',
+    user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36',
+    ip_hint: '192.168.1.24',
+    created_at: nowIso(-86_400_000 * 2),
+    last_seen_at: nowIso(-30_000),
+    expires_at: nowIso(86_400_000 * 28),
+    is_current: true,
+  },
+  {
+    session_id: 'sess_mobile_2',
+    user_agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7 Pro) Chrome/130.0.0.0 Mobile Safari/537.36',
+    ip_hint: '100.92.14.8',
+    created_at: nowIso(-86_400_000 * 5),
+    last_seen_at: nowIso(-3_600_000 * 3),
+    expires_at: nowIso(86_400_000 * 25),
+    is_current: false,
   },
 ];
 
@@ -740,6 +767,81 @@ export function createMockApi() {
         used_bytes: u.used_bytes,
         available_bytes: u.quota_bytes > 0 ? Math.max(0, u.quota_bytes - u.used_bytes) : null,
         usage_pct: u.quota_bytes > 0 ? Math.round((u.used_bytes / u.quota_bytes) * 1000) / 10 : null,
+      };
+    },
+    async changePassword(req: ChangePasswordRequest): Promise<void> {
+      if (!req.current_password) {
+        throw new Error('Mật khẩu hiện tại không đúng');
+      }
+      if (req.new_password.length < 8) {
+        throw new Error('Mật khẩu mới phải có ít nhất 8 ký tự');
+      }
+    },
+    async listMySessions(): Promise<SessionInfo[]> {
+      return [...MOCK_SESSIONS];
+    },
+    async revokeMySession(sessionId: string): Promise<void> {
+      MOCK_SESSIONS = MOCK_SESSIONS.filter((s) => s.session_id !== sessionId);
+    },
+    async logoutAll(keepCurrent = false): Promise<LogoutAllResponse> {
+      if (keepCurrent) {
+        const before = MOCK_SESSIONS.length;
+        MOCK_SESSIONS = MOCK_SESSIONS.filter((s) => s.is_current);
+        return { revoked_sessions: Math.max(0, before - MOCK_SESSIONS.length) };
+      }
+      const count = MOCK_SESSIONS.length;
+      MOCK_SESSIONS = [];
+      mockLoggedInUser = null;
+      return { revoked_sessions: count };
+    },
+    async listMyDevices(): Promise<Device[]> {
+      const uid = mockLoggedInUser?.id ?? 1;
+      return MOCK_DEVICES.filter((d) => d.user_id === uid || uid === 1);
+    },
+    async revokeMyDevice(id: number): Promise<void> {
+      MOCK_DEVICES = MOCK_DEVICES.filter((d) => d.id !== id);
+    },
+    async getStorageBreakdown(): Promise<StorageBreakdown> {
+      const u = mockLoggedInUser ?? MOCK_USERS[0];
+      const files = MOCK_NODES.filter((n) => n.kind === 'file');
+      const sumBytes = (list: Node[]) => list.reduce((acc, n) => acc + n.size_bytes, 0);
+      const trashed = files.filter((n) => Boolean(n.trashed_at));
+      const active = files.filter((n) => !n.trashed_at);
+      const images = active.filter((n) => (n.mime ?? '').startsWith('image/'));
+      const videos = active.filter((n) => (n.mime ?? '').startsWith('video/'));
+      const documents = active.filter(
+        (n) => (n.mime ?? '') === 'application/pdf' || (n.mime ?? '').startsWith('text/')
+      );
+      const accountedIds = new Set([...images, ...videos, ...documents].map((n) => n.id));
+      const other = active.filter((n) => !accountedIds.has(n.id));
+      const images_bytes = sumBytes(images);
+      const videos_bytes = sumBytes(videos);
+      const documents_bytes = sumBytes(documents);
+      const other_bytes = sumBytes(other);
+      const trash_bytes = sumBytes(trashed);
+      const computedUsed =
+        images_bytes + videos_bytes + documents_bytes + other_bytes + trash_bytes;
+      return {
+        images_bytes,
+        videos_bytes,
+        documents_bytes,
+        other_bytes,
+        trash_bytes,
+        total_used_bytes: Math.max(u.used_bytes, computedUsed),
+        quota_bytes: u.quota_bytes,
+      };
+    },
+    async revokeUserSessions(_userId: number): Promise<RevokeUserSessionsResponse> {
+      return { revoked_sessions: 2 };
+    },
+    async getAdminStorageSummary(): Promise<AdminStorageSummary> {
+      const hdd = getMockDisks().find((d) => d.role === 'hdd') ?? getMockDisks()[0];
+      return {
+        total_hdd_bytes: hdd.total_bytes,
+        free_hdd_bytes: hdd.available_bytes,
+        allocated_quota_bytes: MOCK_USERS.reduce((acc, u) => acc + u.quota_bytes, 0),
+        total_used_bytes: MOCK_USERS.reduce((acc, u) => acc + u.used_bytes, 0),
+        user_count: MOCK_USERS.length,
       };
     },
   };

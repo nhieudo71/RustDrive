@@ -150,9 +150,9 @@
   });
 </script>
 
-<div class="flex-1 flex flex-col min-h-0">
+<div class="flex-1 flex flex-col min-h-0 overflow-x-hidden">
   <header
-    class="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
+    class="px-4 sm:px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
     style="border-color: var(--color-border-subtle);"
   >
     <div>

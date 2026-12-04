@@ -66,6 +66,13 @@ pub fn generate_session_token() -> String {
     hex::encode(bytes)
 }
 
+/// Generates a random 16-character public session identifier (8 random bytes as hex).
+pub fn generate_session_id() -> String {
+    let mut bytes = [0u8; 8];
+    OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
 /// Generates a 256-bit cryptographically random revocable device bearer token.
 pub fn generate_device_token() -> String {
     let mut bytes = [0u8; 32];

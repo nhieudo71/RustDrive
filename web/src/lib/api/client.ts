@@ -4,6 +4,7 @@ import {
   MOCK_TEXT_CONTENTS,
 } from './mock';
 import type {
+  AdminStorageSummary,
   AlertRule,
   AuthResponse,
   ConnectivityStatus,
@@ -20,13 +21,17 @@ import type {
   HistoryRange,
   ListChildrenParams,
   LoginRequest,
+  LogoutAllResponse,
   MetricsHistoryPoint,
   Node,
   PairInitResponse,
   PublicShareInfo,
+  RevokeUserSessionsResponse,
   SearchParams,
+  SessionInfo,
   SetupRequest,
   Share,
+  StorageBreakdown,
   StorageQuota,
   SystemStats,
   TrashPurgeResponse,
@@ -569,6 +574,62 @@ export const api = {
   async getMyStorageQuota(): Promise<StorageQuota> {
     if (mockMode) return getMock().getMyStorageQuota();
     return requestJson<StorageQuota>('/api/v1/me/storage');
+  },
+
+  async changePassword(current_password: string, new_password: string): Promise<void> {
+    if (mockMode) return getMock().changePassword({ current_password, new_password });
+    return requestJson<void>('/api/v1/account/password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
+    });
+  },
+
+  async listMySessions(): Promise<SessionInfo[]> {
+    if (mockMode) return getMock().listMySessions();
+    return requestJson<SessionInfo[]>('/api/v1/account/sessions');
+  },
+
+  async revokeMySession(sessionId: string): Promise<void> {
+    if (mockMode) return getMock().revokeMySession(sessionId);
+    return requestJson<void>(`/api/v1/account/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async logoutAll(keepCurrent = false): Promise<LogoutAllResponse> {
+    if (mockMode) return getMock().logoutAll(keepCurrent);
+    return requestJson<LogoutAllResponse>('/api/v1/auth/logout-all', {
+      method: 'POST',
+      body: JSON.stringify({ keep_current: keepCurrent }),
+    });
+  },
+
+  async listMyDevices(): Promise<Device[]> {
+    if (mockMode) return getMock().listMyDevices();
+    return requestJson<Device[]>('/api/v1/account/devices');
+  },
+
+  async revokeMyDevice(id: number): Promise<void> {
+    if (mockMode) return getMock().revokeMyDevice(id);
+    return requestJson<void>(`/api/v1/account/devices/${id}`, { method: 'DELETE' });
+  },
+
+  async getStorageBreakdown(): Promise<StorageBreakdown> {
+    if (mockMode) return getMock().getStorageBreakdown();
+    return requestJson<StorageBreakdown>('/api/v1/account/storage-breakdown');
+  },
+
+  async revokeUserSessions(userId: number): Promise<RevokeUserSessionsResponse> {
+    if (mockMode) return getMock().revokeUserSessions(userId);
+    return requestJson<RevokeUserSessionsResponse>(
+      `/api/v1/admin/users/${userId}/revoke-sessions`,
+      { method: 'POST' }
+    );
+  },
+
+  async getAdminStorageSummary(): Promise<AdminStorageSummary> {
+    if (mockMode) return getMock().getAdminStorageSummary();
+    return requestJson<AdminStorageSummary>('/api/v1/admin/storage-summary');
   },
 
   registerMockUpload(file: File, parentId: number | null): Node {

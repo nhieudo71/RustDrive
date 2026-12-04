@@ -81,6 +81,8 @@ pub struct AuthUser {
     pub user: User,
     pub device_id: Option<i64>,
     pub session_token: Option<String>,
+    pub current_session_id: Option<String>,
+    pub raw_session_token_hash: Option<String>,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -116,6 +118,8 @@ impl FromRequestParts<AppState> for AuthUser {
                     user,
                     device_id: Some(dev.id),
                     session_token: None,
+                    current_session_id: None,
+                    raw_session_token_hash: None,
                 });
             }
         }
@@ -123,13 +127,15 @@ impl FromRequestParts<AppState> for AuthUser {
         // 2. Fallback to session cookie `rustdrive_session`.
         if let Some(cookie_token) = extract_cookie(&parts.headers, SESSION_COOKIE_NAME) {
             let now_iso = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-            if let Some(user) =
-                sessions::get_session_user(&state.db, &cookie_token, &now_iso).await?
+            if let Some((user, session_id, token_hash)) =
+                sessions::get_session_with_id(&state.db, &cookie_token, &now_iso).await?
             {
                 return Ok(Self {
                     user,
                     device_id: None,
                     session_token: Some(cookie_token),
+                    current_session_id: Some(session_id),
+                    raw_session_token_hash: Some(token_hash),
                 });
             }
         }

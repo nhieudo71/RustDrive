@@ -12,7 +12,10 @@ use chrono::{Duration as ChronoDuration, SecondsFormat, Utc};
 use rustdrive_core::auth::{
     generate_session_token, hash_password, validate_password, validate_username, verify_password,
 };
-use rustdrive_core::{AppError, AuthResponse, LoginRequest, SetupRequest, User, UserRole};
+use rustdrive_core::{
+    AppError, AuthResponse, LoginRequest, LogoutAllRequest, LogoutAllResponse, SetupRequest, User,
+    UserRole,
+};
 use rustdrive_db::{sessions, users};
 
 use crate::error::ApiError;
@@ -100,7 +103,20 @@ pub async fn setup_admin(
     let token = generate_session_token();
     let expires_at =
         (Utc::now() + ChronoDuration::seconds(ttl_secs)).to_rfc3339_opts(SecondsFormat::Secs, true);
-    sessions::create_session(&state.db, &token, user.id, &expires_at).await?;
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let ip_hint = client_ip_key(&headers, peer_ip, &state.config.trusted_proxies);
+    sessions::create_session_with_meta(
+        &state.db,
+        &token,
+        user.id,
+        &expires_at,
+        user_agent,
+        &ip_hint,
+    )
+    .await?;
 
     let secure = is_https_request(
         &headers,
@@ -167,7 +183,19 @@ pub async fn login(
     let token = generate_session_token();
     let expires_at =
         (Utc::now() + ChronoDuration::seconds(ttl_secs)).to_rfc3339_opts(SecondsFormat::Secs, true);
-    sessions::create_session(&state.db, &token, record.user.id, &expires_at).await?;
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    sessions::create_session_with_meta(
+        &state.db,
+        &token,
+        record.user.id,
+        &expires_at,
+        user_agent,
+        &ip,
+    )
+    .await?;
 
     let secure = is_https_request(
         &headers,
@@ -200,6 +228,40 @@ pub async fn logout(
     );
     let clear_cookie = build_session_cookie("", 0, secure);
     let mut resp = StatusCode::NO_CONTENT.into_response();
+    if let Ok(hv) = HeaderValue::from_str(&clear_cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, hv);
+    }
+    Ok(resp)
+}
+
+pub async fn logout_all(
+    State(state): State<AppState>,
+    OptionalPeerIp(peer_ip): OptionalPeerIp,
+    headers: HeaderMap,
+    auth: AuthUser,
+    req: Option<Json<LogoutAllRequest>>,
+) -> Result<impl IntoResponse, ApiError> {
+    let keep_current = req.and_then(|Json(r)| r.keep_current).unwrap_or(false);
+
+    if keep_current {
+        if let Some(ref keep_hash) = auth.raw_session_token_hash {
+            let revoked_sessions =
+                sessions::delete_other_user_sessions(&state.db, auth.user.id, keep_hash).await?;
+            return Ok(
+                (StatusCode::OK, Json(LogoutAllResponse { revoked_sessions })).into_response(),
+            );
+        }
+    }
+
+    let revoked_sessions = sessions::delete_user_sessions(&state.db, auth.user.id).await?;
+    let secure = is_https_request(
+        &headers,
+        peer_ip,
+        &state.config.trusted_proxies,
+        state.config.cookie_secure,
+    );
+    let clear_cookie = build_session_cookie("", 0, secure);
+    let mut resp = (StatusCode::OK, Json(LogoutAllResponse { revoked_sessions })).into_response();
     if let Ok(hv) = HeaderValue::from_str(&clear_cookie) {
         resp.headers_mut().insert(header::SET_COOKIE, hv);
     }

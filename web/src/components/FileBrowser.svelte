@@ -448,7 +448,7 @@
 />
 
 <div
-  class="flex-1 flex flex-col h-full min-h-0 relative"
+  class="flex-1 flex flex-col h-full min-h-0 relative overflow-x-hidden"
   role="region"
   aria-label="Trình duyệt tệp Drive"
   ondragenter={handleOsDragEnter}
@@ -460,7 +460,7 @@
 >
   <!-- Top Workspace Toolbar -->
   <div
-    class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
+    class="px-3 sm:px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
     style="border-color: var(--color-border-subtle);"
   >
     <nav aria-label="Đường dẫn thư mục" class="flex items-center gap-1 min-w-0 overflow-x-auto">
@@ -545,7 +545,7 @@
         onclick={() => (showDetailPanel = !showDetailPanel)}
         aria-label="Bật/tắt bảng chi tiết"
         aria-pressed={showDetailPanel}
-        class="p-2 rounded-full cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 min-w-[36px] min-h-[36px] flex items-center justify-center"
+        class="hidden lg:flex p-2 rounded-full cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 min-w-[36px] min-h-[36px] items-center justify-center"
         style={showDetailPanel
           ? 'background-color: var(--color-primary-container); color: var(--color-on-primary-container);'
           : 'color: var(--color-text-secondary);'}
@@ -653,7 +653,7 @@
       {:else}
         {#if viewMode === 'list'}
           <div
-            class="grid grid-cols-[auto_1fr_140px_96px_44px] items-center gap-3 px-4 py-2 border-b text-xs font-semibold shrink-0"
+            class="grid grid-cols-[auto_1fr_76px_44px] sm:grid-cols-[auto_1fr_140px_96px_44px] items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 border-b text-xs font-semibold shrink-0"
             style="border-color: var(--color-border-subtle); color: var(--color-text-secondary);"
           >
             <input
@@ -706,7 +706,7 @@
                   e.preventDefault();
                   contextMenu = { node, x: e.clientX, y: e.clientY };
                 }}
-                class="h-[48px] grid grid-cols-[auto_1fr_140px_96px_44px] items-center gap-3 px-4 border-b transition-colors select-none"
+                class="h-[48px] grid grid-cols-[auto_1fr_76px_44px] sm:grid-cols-[auto_1fr_140px_96px_44px] items-center gap-2 sm:gap-3 px-3 sm:px-4 border-b transition-colors select-none"
                 style="
                   border-color: var(--color-border-subtle);
                   background-color: {dropFolderId === node.id

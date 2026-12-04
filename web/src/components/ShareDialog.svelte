@@ -97,14 +97,14 @@
 </script>
 
 <div
-  class="fixed inset-0 flex items-center justify-center p-4"
+  class="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4"
   style="background-color: var(--color-scrim); z-index: var(--z-modal);"
   role="dialog"
   aria-modal="true"
   aria-labelledby="share-dialog-title"
 >
   <div
-    class="w-full max-w-lg rounded-2xl border overflow-hidden"
+    class="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border overflow-hidden max-h-[90vh] overflow-y-auto pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     style="
       background-color: var(--color-surface);
       border-color: var(--color-border-subtle);

@@ -31,6 +31,8 @@ tags:
     description: Health, discovery, hardware telemetry, SMART disks, alerts, and connectivity
   - name: Auth
     description: Initial setup, cookie login/logout, and current user identity
+  - name: Account
+    description: Personal password management, active sessions, self-device management, and storage breakdown
   - name: Devices
     description: Android/client device management and single-use QR pairing
   - name: Nodes
@@ -161,6 +163,129 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke all active web sessions for the current user (optionally keeping current)
+      operationId: logoutAllSessions
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutAllRequest"
+      responses:
+        "200":
+          description: Sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutAllResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/account/password:
+    post:
+      tags: [Account]
+      summary: Change current user's password and revoke all other web sessions
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password updated and other sessions revoked
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/account/sessions:
+    get:
+      tags: [Account]
+      summary: List active web sessions for the current user
+      operationId: listAccountSessions
+      responses:
+        "200":
+          description: List of active sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SessionInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/account/sessions/{session_id}:
+    delete:
+      tags: [Account]
+      summary: Revoke one of the current user's web sessions by session_id
+      operationId: revokeAccountSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Session revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/account/devices:
+    get:
+      tags: [Account]
+      summary: List paired devices owned by the current user
+      operationId: listAccountDevices
+      responses:
+        "200":
+          description: List of user's paired devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/account/devices/{id}:
+    delete:
+      tags: [Account]
+      summary: Revoke one of the current user's paired devices
+      operationId: revokeAccountDevice
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "204":
+          description: Device revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/account/storage-breakdown:
+    get:
+      tags: [Account]
+      summary: Get personal storage usage breakdown by file category and trash
+      operationId: getAccountStorageBreakdown
+      responses:
+        "200":
+          description: Storage breakdown by category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageBreakdown"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -1274,6 +1399,44 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/admin/users/{id}/revoke-sessions:
+    post:
+      tags: [Admin]
+      summary: Force-revoke all active web sessions for a target user (Admin only)
+      operationId: adminRevokeUserSessions
+      parameters:
+        - $ref: "#/components/parameters/NumericId"
+      responses:
+        "200":
+          description: User sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeSessionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/storage-summary:
+    get:
+      tags: [Admin]
+      summary: Get server-wide HDD capacity and user quota allocation summary (Admin only)
+      operationId: getAdminStorageSummary
+      responses:
+        "200":
+          description: Server storage summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStorageSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/v1/me/storage:
     get:
       tags: [Admin]
@@ -2358,3 +2521,119 @@ components:
           type: integer
           format: int64
           example: 52428800
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+
+    SessionInfo:
+      type: object
+      required: [session_id, user_agent, ip_hint, created_at, last_seen_at, expires_at, is_current]
+      properties:
+        session_id:
+          type: string
+        user_agent:
+          type: string
+        ip_hint:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        is_current:
+          type: boolean
+
+    LogoutAllRequest:
+      type: object
+      properties:
+        keep_current:
+          type: boolean
+          default: false
+
+    LogoutAllResponse:
+      type: object
+      required: [revoked_sessions]
+      properties:
+        revoked_sessions:
+          type: integer
+          format: int64
+
+    StorageBreakdown:
+      type: object
+      required:
+        - images_bytes
+        - videos_bytes
+        - documents_bytes
+        - other_bytes
+        - trash_bytes
+        - total_used_bytes
+        - quota_bytes
+      properties:
+        images_bytes:
+          type: integer
+          format: int64
+        videos_bytes:
+          type: integer
+          format: int64
+        documents_bytes:
+          type: integer
+          format: int64
+        other_bytes:
+          type: integer
+          format: int64
+        trash_bytes:
+          type: integer
+          format: int64
+        total_used_bytes:
+          type: integer
+          format: int64
+        quota_bytes:
+          type: integer
+          format: int64
+
+    AdminStorageSummary:
+      type: object
+      required:
+        - total_hdd_bytes
+        - free_hdd_bytes
+        - allocated_quota_bytes
+        - total_used_bytes
+        - user_count
+      properties:
+        total_hdd_bytes:
+          type: integer
+          format: int64
+        free_hdd_bytes:
+          type: integer
+          format: int64
+        allocated_quota_bytes:
+          type: integer
+          format: int64
+        total_used_bytes:
+          type: integer
+          format: int64
+        user_count:
+          type: integer
+          format: int64
+
+    RevokeSessionsResponse:
+      type: object
+      required: [revoked_sessions]
+      properties:
+        revoked_sessions:
+          type: integer
+          format: int64

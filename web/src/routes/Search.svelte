@@ -83,8 +83,8 @@
   ] as const;
 </script>
 
-<div class="flex-1 flex flex-col min-h-0">
-  <header class="px-5 py-3.5 border-b space-y-2.5" style="border-color: var(--color-border-subtle);">
+<div class="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+  <header class="px-4 sm:px-5 py-3.5 border-b space-y-2.5" style="border-color: var(--color-border-subtle);">
     <div class="flex items-center justify-between gap-2 flex-wrap">
       <h1 class="text-lg font-medium">
         {#if query.trim()}

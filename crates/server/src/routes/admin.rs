@@ -4,8 +4,12 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use rustdrive_core::auth::{hash_password, validate_password, validate_username};
-use rustdrive_core::{AppError, CreateUserRequest, StorageQuota, UpdateUserRequest, User};
-use rustdrive_db::users;
+use rustdrive_core::{
+    AdminStorageSummary, AppError, CreateUserRequest, RevokeSessionsResponse, StorageQuota,
+    UpdateUserRequest, User,
+};
+use rustdrive_db::{sessions, users};
+use rustdrive_sysmon::DiskRole;
 
 use crate::error::ApiError;
 use crate::middleware::{AdminUser, AuthUser};
@@ -91,4 +95,43 @@ pub async fn get_my_storage_quota(
         .await?
         .ok_or_else(|| AppError::not_found("USER_NOT_FOUND", "User not found"))?;
     Ok(Json(quota))
+}
+
+pub async fn revoke_user_sessions(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<RevokeSessionsResponse>, ApiError> {
+    let _target = users::get_user_by_id(&state.db, id)
+        .await?
+        .ok_or_else(|| AppError::not_found("USER_NOT_FOUND", "User not found"))?;
+    let revoked_sessions = sessions::delete_user_sessions(&state.db, id).await?;
+    Ok(Json(RevokeSessionsResponse { revoked_sessions }))
+}
+
+pub async fn get_storage_summary(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<AdminStorageSummary>, ApiError> {
+    let (allocated_quota_bytes, total_used_bytes, user_count) =
+        users::get_admin_allocation_summary(&state.db).await?;
+
+    let stats = state.sysmon_stats.read().await;
+    let target_disk = stats
+        .disks
+        .iter()
+        .find(|d| d.role == DiskRole::Hdd || d.mount_point == state.config.hdd_mount)
+        .or_else(|| stats.disks.iter().find(|d| d.role == DiskRole::Ssd))
+        .or_else(|| stats.disks.first());
+
+    let total_hdd_bytes = target_disk.map_or(0, |d| d.total_bytes);
+    let free_hdd_bytes = target_disk.map_or(0, |d| d.available_bytes);
+
+    Ok(Json(AdminStorageSummary {
+        total_hdd_bytes,
+        free_hdd_bytes,
+        allocated_quota_bytes,
+        total_used_bytes,
+        user_count,
+    }))
 }

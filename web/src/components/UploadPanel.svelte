@@ -31,7 +31,7 @@
 {#if tasks.length > 0}
   <section
     aria-label="Hàng đợi tải lên"
-    class="fixed bottom-4 right-4 w-[calc(100vw-2rem)] sm:w-96 rounded-2xl border overflow-hidden"
+    class="fixed bottom-20 md:bottom-4 right-4 w-[calc(100vw-2rem)] sm:w-96 rounded-2xl border overflow-hidden"
     style="
       z-index: var(--z-sticky);
       background-color: var(--color-surface);

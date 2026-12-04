@@ -10,6 +10,7 @@ export type RouteMatch =
   | { name: 'admin-system' }
   | { name: 'admin-connectivity' }
   | { name: 'admin-users' }
+  | { name: 'account' }
   | { name: 'public-share'; token: string };
 
 export function parseLocation(pathname: string, search = ''): RouteMatch {
@@ -55,6 +56,9 @@ export function parseLocation(pathname: string, search = ''): RouteMatch {
   }
   if (cleanPath === '/admin/users' || cleanPath === '/users') {
     return { name: 'admin-users' };
+  }
+  if (cleanPath === '/account') {
+    return { name: 'account' };
   }
 
   return { name: 'drive', folderId: null };

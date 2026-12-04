@@ -74,8 +74,8 @@
   }
 </script>
 
-<div class="flex-1 flex flex-col min-h-0">
-  <header class="px-5 py-3.5 border-b flex items-center justify-between gap-3" style="border-color: var(--color-border-subtle);">
+<div class="flex-1 flex flex-col min-h-0 overflow-x-hidden">
+  <header class="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-3" style="border-color: var(--color-border-subtle);">
     <div>
       <h1 class="text-lg font-medium">Kết nối Từ xa & Thiết bị</h1>
       <p class="text-xs" style="color: var(--color-text-secondary);">

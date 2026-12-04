@@ -1,6 +1,6 @@
 //! User accounts & storage quota repository (Tasks 2.2, 2.16).
 
-use rustdrive_core::{StorageQuota, User, UserRecord, UserRole};
+use rustdrive_core::{StorageBreakdown, StorageQuota, User, UserRecord, UserRole};
 use sqlx::{Row, SqlitePool};
 
 use crate::DbError;
@@ -235,4 +235,87 @@ pub async fn total_storage_stats(pool: &SqlitePool) -> Result<(i64, i64), DbErro
     .fetch_one(pool)
     .await?;
     Ok((row.try_get("cnt")?, row.try_get("total_used")?))
+}
+
+pub async fn update_password_hash(
+    pool: &SqlitePool,
+    user_id: i64,
+    new_password_hash: &str,
+) -> Result<bool, DbError> {
+    let res = sqlx::query(
+        "UPDATE users \
+         SET password_hash = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') \
+         WHERE id = ?2",
+    )
+    .bind(new_password_hash)
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected() > 0)
+}
+
+pub async fn get_storage_breakdown(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> Result<Option<StorageBreakdown>, DbError> {
+    let Some(record) = get_user_by_id(pool, user_id).await? else {
+        return Ok(None);
+    };
+    let u = record.user;
+
+    let row = sqlx::query(
+        "SELECT \
+            COALESCE(SUM(CASE WHEN trashed_at IS NOT NULL THEN size_bytes ELSE 0 END), 0) AS trash_bytes, \
+            COALESCE(SUM(CASE WHEN trashed_at IS NULL THEN size_bytes ELSE 0 END), 0) AS active_bytes, \
+            COALESCE(SUM(CASE WHEN trashed_at IS NULL AND mime LIKE 'image/%' THEN size_bytes ELSE 0 END), 0) AS images_bytes, \
+            COALESCE(SUM(CASE WHEN trashed_at IS NULL AND mime LIKE 'video/%' THEN size_bytes ELSE 0 END), 0) AS videos_bytes, \
+            COALESCE(SUM(CASE WHEN trashed_at IS NULL AND ( \
+                mime = 'application/pdf' OR \
+                mime LIKE 'text/%' OR \
+                mime LIKE 'application/vnd.openxmlformats-officedocument.%' OR \
+                mime LIKE 'application/vnd.ms-%' OR \
+                mime = 'application/msword' OR \
+                mime LIKE 'application/vnd.oasis.opendocument.%' OR \
+                mime = 'application/rtf' \
+            ) THEN size_bytes ELSE 0 END), 0) AS documents_bytes \
+         FROM nodes \
+         WHERE owner_id = ?1 AND kind = 'file'",
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await?;
+
+    let trash_bytes: i64 = row.try_get("trash_bytes")?;
+    let active_bytes: i64 = row.try_get("active_bytes")?;
+    let images_bytes: i64 = row.try_get("images_bytes")?;
+    let videos_bytes: i64 = row.try_get("videos_bytes")?;
+    let documents_bytes: i64 = row.try_get("documents_bytes")?;
+    let other_bytes = (active_bytes - images_bytes - videos_bytes - documents_bytes).max(0);
+
+    Ok(Some(StorageBreakdown {
+        images_bytes,
+        videos_bytes,
+        documents_bytes,
+        other_bytes,
+        trash_bytes,
+        total_used_bytes: u.used_bytes,
+        quota_bytes: u.quota_bytes,
+    }))
+}
+
+/// Returns `(allocated_quota_bytes, total_used_bytes, user_count)`.
+pub async fn get_admin_allocation_summary(pool: &SqlitePool) -> Result<(i64, i64, i64), DbError> {
+    let row = sqlx::query(
+        "SELECT COALESCE(SUM(quota_bytes), 0) AS allocated_quota, \
+                COALESCE(SUM(used_bytes), 0) AS total_used, \
+                COUNT(*) AS user_count \
+         FROM users",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok((
+        row.try_get("allocated_quota")?,
+        row.try_get("total_used")?,
+        row.try_get("user_count")?,
+    ))
 }

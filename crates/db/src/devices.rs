@@ -220,3 +220,25 @@ pub async fn revoke_device(pool: &SqlitePool, device_id: i64) -> Result<bool, Db
     .await?;
     Ok(res.rows_affected() > 0)
 }
+
+pub async fn list_user_devices(pool: &SqlitePool, user_id: i64) -> Result<Vec<Device>, DbError> {
+    list_devices_for_user(pool, user_id).await
+}
+
+/// Revokes a paired device only if it belongs to `user_id` (`WHERE id = ?1 AND user_id = ?2`).
+pub async fn revoke_user_device(
+    pool: &SqlitePool,
+    user_id: i64,
+    device_id: i64,
+) -> Result<bool, DbError> {
+    let res = sqlx::query(
+        "UPDATE devices \
+         SET revoked_at = COALESCE(revoked_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) \
+         WHERE id = ?1 AND user_id = ?2",
+    )
+    .bind(device_id)
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected() > 0)
+}

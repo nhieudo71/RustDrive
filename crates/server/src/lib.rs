@@ -17,7 +17,9 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
-use crate::routes::{admin, auth, backup, devices, nodes, shares, system, transfers, views};
+use crate::routes::{
+    account, admin, auth, backup, devices, nodes, shares, system, transfers, views,
+};
 use crate::state::AppState;
 
 const DEFAULT_SPA_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'self'";
@@ -40,7 +42,21 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/setup", post(auth::setup_admin))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/logout-all", post(auth::logout_all))
         .route("/auth/me", get(auth::get_me))
+        // Account (personal self-service)
+        .route("/account/password", post(account::change_password))
+        .route("/account/sessions", get(account::list_sessions))
+        .route(
+            "/account/sessions/{session_id}",
+            delete(account::revoke_session),
+        )
+        .route("/account/devices", get(account::list_devices))
+        .route("/account/devices/{id}", delete(account::revoke_device))
+        .route(
+            "/account/storage-breakdown",
+            get(account::get_storage_breakdown),
+        )
         // Devices
         .route("/devices", get(devices::list_devices))
         .route("/devices/pair/init", post(devices::init_device_pairing))
@@ -103,6 +119,11 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/users/{id}",
             axum::routing::patch(admin::update_user).delete(admin::delete_user),
         )
+        .route(
+            "/admin/users/{id}/revoke-sessions",
+            post(admin::revoke_user_sessions),
+        )
+        .route("/admin/storage-summary", get(admin::get_storage_summary))
         .route("/me/storage", get(admin::get_my_storage_quota));
 
     let mut router = Router::new()

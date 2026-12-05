@@ -48,8 +48,27 @@ describe('format helpers', () => {
     expect(getPreviewCategory('video/mp4', 'clip.mp4')).toBe('video');
     expect(getPreviewCategory('audio/mpeg', 'song.mp3')).toBe('audio');
     expect(getPreviewCategory('application/pdf', 'doc.pdf')).toBe('pdf');
+    expect(
+      getPreviewCategory(
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'report.docx'
+      )
+    ).toBe('docx');
+    expect(getPreviewCategory(null, 'notes.docx')).toBe('docx');
+    expect(
+      getPreviewCategory(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'budget.xlsx'
+      )
+    ).toBe('spreadsheet');
+    expect(getPreviewCategory('text/csv', 'data.csv')).toBe('spreadsheet');
+    expect(getPreviewCategory(null, 'legacy.xls')).toBe('spreadsheet');
+    expect(getPreviewCategory(null, 'sheet.ods')).toBe('spreadsheet');
+    expect(getPreviewCategory('application/zip', 'archive.zip')).toBe('archive');
+    expect(getPreviewCategory('application/x-zip-compressed', 'backup.zip')).toBe('archive');
     expect(getPreviewCategory(null, 'docker-compose.yml')).toBe('text');
-    expect(getPreviewCategory('application/zip', 'archive.zip')).toBe('other');
+    expect(getPreviewCategory('text/plain', 'app.log')).toBe('text');
+    expect(getPreviewCategory('application/octet-stream', 'firmware.bin')).toBe('other');
   });
 
   it('blocks scriptable/active MIME types from pdf/image/inline preview even with .pdf filename', () => {

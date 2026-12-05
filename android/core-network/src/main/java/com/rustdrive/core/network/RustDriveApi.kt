@@ -1,6 +1,7 @@
 package com.rustdrive.core.network
 
 import com.rustdrive.core.network.dto.AlertRule
+import com.rustdrive.core.network.dto.ArchiveListResponse
 import com.rustdrive.core.network.dto.AuthResponse
 import com.rustdrive.core.network.dto.BackupCheckRequest
 import com.rustdrive.core.network.dto.BackupCheckResponse
@@ -12,6 +13,8 @@ import com.rustdrive.core.network.dto.CursorPageNodes
 import com.rustdrive.core.network.dto.Device
 import com.rustdrive.core.network.dto.DiskInfo
 import com.rustdrive.core.network.dto.DownloadZipRequest
+import com.rustdrive.core.network.dto.ExtractArchiveRequest
+import com.rustdrive.core.network.dto.ExtractArchiveResponse
 import com.rustdrive.core.network.dto.HealthResponse
 import com.rustdrive.core.network.dto.LoginRequest
 import com.rustdrive.core.network.dto.MetricsHistoryPoint
@@ -20,6 +23,7 @@ import com.rustdrive.core.network.dto.PairCompleteRequest
 import com.rustdrive.core.network.dto.PairCompleteResponse
 import com.rustdrive.core.network.dto.PublicShareInfo
 import com.rustdrive.core.network.dto.Share
+import com.rustdrive.core.network.dto.SheetsPreviewResponse
 import com.rustdrive.core.network.dto.StorageQuota
 import com.rustdrive.core.network.dto.SystemStats
 import com.rustdrive.core.network.dto.TrashPurgeResponse
@@ -209,6 +213,35 @@ interface RustDriveApi {
         @Query("size") size: Int = 256,
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): Response<ResponseBody>
+
+    // ---- Document & Archive Preview ----
+
+    @GET("api/v1/nodes/{id}/preview/sheets")
+    suspend fun previewSheets(
+        @Path("id") id: Long,
+        @Query("sheet") sheet: Int = 0,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 200,
+    ): SheetsPreviewResponse
+
+    @GET("api/v1/nodes/{id}/archive/list")
+    suspend fun listArchiveEntries(
+        @Path("id") id: Long,
+    ): ArchiveListResponse
+
+    @Streaming
+    @GET("api/v1/nodes/{id}/archive/entry")
+    suspend fun downloadArchiveEntry(
+        @Path("id") id: Long,
+        @Query("path") path: String,
+        @Query("download") download: Boolean = false,
+    ): Response<ResponseBody>
+
+    @POST("api/v1/nodes/{id}/archive/extract")
+    suspend fun extractArchive(
+        @Path("id") id: Long,
+        @Body request: ExtractArchiveRequest,
+    ): ExtractArchiveResponse
 
     // ---- Shares ----
 

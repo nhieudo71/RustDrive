@@ -206,3 +206,38 @@ Thực hiện theo đúng thứ tự 4 pha dưới đây trước khi công bố
 ---
 
 *Chỉ khi toàn bộ Pha A–D ở trên đạt trạng thái PASS với log/số đo thực tế được ghi nhận lại vào [docs/benchmarks.md](benchmarks.md), mới đủ điều kiện gắn tag phát hành chính thức `git tag -a v1.0.0`.*
+
+---
+
+## Phụ lục Nghiệm thu Giai đoạn 5 — Nâng cấp Xem trước Tài liệu, Bảng tính & Lưu trữ ZIP (`DOCUMENT_PREVIEW_PLAN.md`)
+
+> **Ngày kiểm chứng**: 2026-12-05  
+> **Vai trò đánh giá**: Testing Reality Checker  
+> **Kế hoạch đối chiếu**: [DOCUMENT_PREVIEW_PLAN.md](../DOCUMENT_PREVIEW_PLAN.md)  
+> **Phán quyết Giai đoạn 5**: **CODE & LOCAL VERIFICATION READY — NEEDS TARGET-HARDWARE & LIVE E2E VERIFICATION** *(Chưa gắn nhãn Production Ready cho tới khi triển khai lên Ubuntu `192.168.1.20:8181`, chạy live E2E với PDF/DOCX/XLSX/ZIP thật trên trình duyệt + thiết bị Android thật).*
+
+### 1. Bằng chứng kiểm thử thực tế trên máy phát triển Windows (2026-12-05)
+
+| Thành phần | Lệnh / Phương pháp kiểm chứng | Kết quả quan sát trực tiếp | Đánh giá |
+|---|---|---|---|
+| **Rust Backend (`rustdrive-server`)** | `cmd /c 'call "...\vcvars64.bat" >nul && cd /d e:\APP\Drive && cargo +stable-x86_64-pc-windows-msvc test -p rustdrive-server'` | **19 passed, 0 failed, 0 ignored**:<br>- Unit tests (`src/lib.rs`): **4 passed** (`zip_bomb_metrics_guard`, `sanitize_archive_path_accepts_valid_and_rejects_traversal`, `rejects_unknown_toml_keys_loudly`, `parses_deploy_toml_example_and_nested_and_flat_schemas`)<br>- `tests/account_upgrade.rs`: **2 passed**<br>- `tests/api_e2e.rs`: **2 passed**<br>- `tests/api_tests.rs`: **4 passed**<br>- `tests/preview_archive_tests.rs`: **3 passed** (`archive_list_entry_xss_and_traversal_guards`, `spreadsheet_preview_xlsx_pagination_and_guards`, `archive_extract_tree_and_quota_guard`)<br>- `tests/security_remediations.rs`: **4 passed** | **PASS (Local)** |
+| **Web Typecheck (`web/`)** | `npm run check` (`svelte-check --tsconfig ./tsconfig.json`) | **0 errors, 0 warnings** (`exit code 0`) | **PASS (Local)** |
+| **Web Unit Tests (`web/`)** | `npm test` (`vitest run`) | **5 test files passed, 22 tests passed** (`virtual.test.ts`: 3, `format.test.ts`: 6, `accounts.test.ts`: 6, `uploader.test.ts`: 3, `sanitizeHtml.test.ts`: 4) trong `1.81s` | **PASS (Local)** |
+| **Web Production Build & Bundle Budget (`web/`)** | `npm run build` (`vite build`) & kiểm tra [web/dist/index.html](../web/dist/index.html) | Build sạch trong `10.95s` (540 modules):<br>- **Main JS entry** (`dist/assets/index-DliZpNJ3.js`, được nạp trong `index.html`): `236.12 kB` / **`74.59 kB` gzip** (**≤ 150 KB gzip** — đạt ngân sách)<br>- **Lazy-loaded chunks** qua dynamic `import()` trong [DocxViewer.svelte](../web/src/components/viewers/DocxViewer.svelte#L39) & [PdfViewer.svelte](../web/src/components/viewers/PdfViewer.svelte#L126-L127): `mammoth` (`index-ByJc0JED.js`: `311.04 kB` / `99.72 kB` gzip), `pdfjs-dist` (`pdf-DwFNQ7fH.js`: `450.87 kB` / `135.42 kB` gzip + `pdf.worker.min-CIqJB0yW.mjs`: `1,271.92 kB`) | **PASS (Local)** |
+| **Android Unit Tests & APK Artifact (`android/`)** | Đối chiếu SHA-256 + timestamp APK và đọc toàn bộ `TEST-*.xml` trong `android/**/build/test-results/testDebugUnitTest/` | - **APK khớp 100%**: [RustDrive-android.apk](../RustDrive-android.apk) và [app-debug.apk](../android/app/build/outputs/apk/debug/app-debug.apk) cùng kích thước **`18,300,421` bytes**, timestamp `2026-12-05 22:22:05`, SHA-256: `AB5F5676FF3DE760A69D3006D097CD89E196CBCCC56B13F9172162631C6DF397`<br>- **JUnit XML (7 suites, 24 tests, 0 failures, 0 errors, 0 skipped)**: `EndpointOrderTest` (2), `TusChunkPlannerTest` (3), `ConnectionManagerTest` (4), `OpenApiDtoTest` (6), `QuickTunnelUrlValidatorTest` (3), `ArchiveExplorerTest` (3), `DocxParserTest` (3) | **PASS (Artifact & JUnit XML)** |
+
+### 2. Đối chiếu Hợp đồng API Liên tầng (Cross-Stack Contract Check)
+
+Kiểm tra trực tiếp mã nguồn tại [crates/server/src/lib.rs](../crates/server/src/lib.rs#L77-L80), [crates/server/src/routes/preview.rs](../crates/server/src/routes/preview.rs#L40-L102), [web/src/lib/api/client.ts](../web/src/lib/api/client.ts#L328-L379), [web/src/lib/api/types.ts](../web/src/lib/api/types.ts#L431-L465), [RustDriveApi.kt](../android/core-network/src/main/java/com/rustdrive/core/network/RustDriveApi.kt#L219-L244) và [OpenApiDtos.kt](../android/core-network/src/main/java/com/rustdrive/core/network/dto/OpenApiDtos.kt#L458-L496):
+
+| Endpoint & Phương thức | Rust (`preview.rs`) | Web (`client.ts` / `types.ts`) | Android (`RustDriveApi.kt` / `OpenApiDtos.kt`) | Trạng thái |
+|---|---|---|---|---|
+| `GET /api/v1/nodes/{id}/preview/sheets` | Query `sheet`, `offset`, `limit`; Response `SheetsPreviewResponse` (`sheets`, `active_sheet`, `sheet_name`, `total_rows`, `total_cols`, `offset`, `limit`, `rows`) | `fetchNodeSheetsPreview(id, sheet, offset, limit)` -> `SheetsPreviewResponse` khớp 100% tên trường snake_case | `previewSheets(@Path("id"), @Query("sheet"), @Query("offset"), @Query("limit"))` -> `SheetsPreviewResponse` với `@SerialName` khớp 100% | **MATCH** |
+| `GET /api/v1/nodes/{id}/archive/list` | Response `ArchiveListResponse` (`entries`: `Vec<ArchiveEntryDto>` gồm `path`, `name`, `is_dir`, `size_bytes`, `compressed_bytes`, `modified_at`) | `fetchArchiveList(id)` -> `ArchiveListResponse` / `ArchiveEntry` khớp 100% | `listArchiveEntries(@Path("id"))` -> `ArchiveListResponse` / `ArchiveEntryDto` khớp 100% | **MATCH** |
+| `GET /api/v1/nodes/{id}/archive/entry` | Query `path`, `download` | `archiveEntryUrl(id, path, download)` dùng query `path`, `download` | `downloadArchiveEntry(@Path("id"), @Query("path"), @Query("download"))` | **MATCH** |
+| `POST /api/v1/nodes/{id}/archive/extract` | Request `ExtractArchiveRequest` (`target_parent_id`, `paths`); Response `ExtractArchiveResponse` (`extracted_files`, `created_folders`, `total_bytes`, `target_parent_id`) | `extractArchive(id, req)` khớp 100% | `extractArchive(@Path("id"), @Body request)` khớp 100% | **MATCH** |
+
+### 3. Hạng mục còn chờ nghiệm thu trên phần cứng đích & thiết bị thật (NEEDS WORK trước Production)
+- [ ] Build & triển khai binary `rustdrive-linux-amd64` lên Ubuntu Server (`192.168.1.20:8181`) và chạy smoke test thực tế với file `.pdf`, `.docx`, `.xlsx`, `.xls`, `.txt`, `.zip` qua trình duyệt desktop & mobile.
+- [ ] Cài đặt [RustDrive-android.apk](../RustDrive-android.apk) lên thiết bị Android thật để kiểm thử UI: pinch-to-zoom PDF, đọc DOCX, cuộn bảng Excel 2 chiều (online API + offline fallback), và duyệt/giải nén ZIP (online + offline `ZipFile`).
+- [ ] Chạy đầy đủ pipeline GitHub Actions CI (`.github/workflows/ci.yml`) để xác nhận cả 4 job (`rust`, `web`, `openapi`, `android`) xanh trên môi trường Linux/CI.

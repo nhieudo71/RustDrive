@@ -985,6 +985,7 @@
     onDownload={(n) => downloadNodes([n])}
     onShare={(n) => (shareNode = n)}
     onToggleStar={(n) => toggleStar(n)}
+    onExtracted={() => void loadFolder(true)}
   />
 {/if}
 

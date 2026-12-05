@@ -234,6 +234,12 @@ class ConnectionManager internal constructor(
         return "$base/api/v1/nodes/$nodeId/thumb?size=$size"
     }
 
+    fun buildArchiveEntryUrl(nodeId: Long, path: String, download: Boolean = false): String? {
+        val base = currentActiveUrl?.trimEnd('/') ?: return null
+        val encoded = java.net.URLEncoder.encode(path, "UTF-8")
+        return "$base/api/v1/nodes/$nodeId/archive/entry?path=$encoded&download=$download"
+    }
+
     companion object {
         val DEFAULT_PRIORITY: List<EndpointRoute> = listOf(
             EndpointRoute.LAN,

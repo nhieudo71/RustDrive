@@ -451,3 +451,46 @@ data class ParsedQrPairing(
         }
     }
 }
+
+// ---- Document & Archive Preview DTOs ----
+
+@Serializable
+data class SheetsPreviewResponse(
+    val sheets: List<String> = emptyList(),
+    @SerialName("active_sheet") val activeSheet: Int = 0,
+    @SerialName("sheet_name") val sheetName: String = "",
+    @SerialName("total_rows") val totalRows: Int = 0,
+    @SerialName("total_cols") val totalCols: Int = 0,
+    val offset: Int = 0,
+    val limit: Int = 200,
+    val rows: List<List<String>> = emptyList(),
+)
+
+@Serializable
+data class ArchiveEntryDto(
+    val path: String,
+    val name: String,
+    @SerialName("is_dir") val isDir: Boolean = false,
+    @SerialName("size_bytes") val sizeBytes: Long = 0L,
+    @SerialName("compressed_bytes") val compressedBytes: Long = 0L,
+    @SerialName("modified_at") val modifiedAt: String? = null,
+)
+
+@Serializable
+data class ArchiveListResponse(
+    val entries: List<ArchiveEntryDto> = emptyList(),
+)
+
+@Serializable
+data class ExtractArchiveRequest(
+    @SerialName("target_parent_id") val targetParentId: Long? = null,
+    val paths: List<String>? = null,
+)
+
+@Serializable
+data class ExtractArchiveResponse(
+    @SerialName("extracted_files") val extractedFiles: Int = 0,
+    @SerialName("created_folders") val createdFolders: Int = 0,
+    @SerialName("total_bytes") val totalBytes: Long = 0L,
+    @SerialName("target_parent_id") val targetParentId: Long? = null,
+)

@@ -1,6 +1,7 @@
 import type {
   AdminStorageSummary,
   AlertRule,
+  ArchiveListResponse,
   ChangePasswordRequest,
   ConnectivityStatus,
   CopyNodeRequest,
@@ -10,6 +11,8 @@ import type {
   CursorPageNodes,
   Device,
   DiskInfo,
+  ExtractArchiveRequest,
+  ExtractArchiveResponse,
   HealthResponse,
   HistoryRange,
   ListChildrenParams,
@@ -24,6 +27,7 @@ import type {
   SessionInfo,
   SetupRequest,
   Share,
+  SheetsPreviewResponse,
   StorageBreakdown,
   StorageQuota,
   SystemStats,
@@ -842,6 +846,79 @@ export function createMockApi() {
         allocated_quota_bytes: MOCK_USERS.reduce((acc, u) => acc + u.quota_bytes, 0),
         total_used_bytes: MOCK_USERS.reduce((acc, u) => acc + u.used_bytes, 0),
         user_count: MOCK_USERS.length,
+      };
+    },
+    async fetchNodeSheetsPreview(
+      _id: number,
+      sheet = 0,
+      offset = 0,
+      limit = 200
+    ): Promise<SheetsPreviewResponse> {
+      const sheets = ['Doanh thu Q4', 'Chi phí NAS'];
+      const active = Math.max(0, Math.min(sheet, sheets.length - 1));
+      const allRows =
+        active === 0
+          ? [
+              ['Tháng', 'Khu vực', 'Doanh thu (VND)', 'Trạng thái'],
+              ['10/2026', 'Hà Nội', '125.000.000', 'Đạt'],
+              ['11/2026', 'TP.HCM', '142.500.000', 'Vượt'],
+              ['12/2026', 'Đà Nẵng', '98.000.000', 'Đạt'],
+            ]
+          : [
+              ['Thiết bị', 'Số lượng', 'Đơn giá', 'Ghi chú'],
+              ['HDD 8TB IronWolf', '2', '5.200.000', 'RAID-1'],
+              ['NVMe 1TB', '1', '2.100.000', 'OS + Cache'],
+            ];
+      return {
+        sheets,
+        active_sheet: active,
+        sheet_name: sheets[active],
+        total_rows: allRows.length,
+        total_cols: allRows[0]?.length ?? 0,
+        offset,
+        limit,
+        rows: allRows.slice(offset, offset + limit),
+      };
+    },
+    async fetchArchiveList(_id: number): Promise<ArchiveListResponse> {
+      return {
+        entries: [
+          {
+            path: 'docs/',
+            name: 'docs',
+            is_dir: true,
+            size_bytes: 0,
+            compressed_bytes: 0,
+            modified_at: nowIso(-86_400_000),
+          },
+          {
+            path: 'docs/README.txt',
+            name: 'README.txt',
+            is_dir: false,
+            size_bytes: 420,
+            compressed_bytes: 210,
+            modified_at: nowIso(-86_400_000),
+          },
+          {
+            path: 'config.yml',
+            name: 'config.yml',
+            is_dir: false,
+            size_bytes: 850,
+            compressed_bytes: 390,
+            modified_at: nowIso(-3_600_000),
+          },
+        ],
+      };
+    },
+    async extractArchive(
+      _id: number,
+      req: ExtractArchiveRequest = {}
+    ): Promise<ExtractArchiveResponse> {
+      return {
+        extracted_files: req.paths?.length ?? 2,
+        created_folders: 1,
+        total_bytes: 1270,
+        target_parent_id: req.target_parent_id ?? null,
       };
     },
   };

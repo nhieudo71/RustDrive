@@ -1,15 +1,19 @@
 package com.rustdrive.core.network
 
 import com.rustdrive.core.network.dto.AlertRule
+import com.rustdrive.core.network.dto.ArchiveListResponse
 import com.rustdrive.core.network.dto.BackupCheckItem
 import com.rustdrive.core.network.dto.BackupCheckRequest
 import com.rustdrive.core.network.dto.BackupCheckResponse
 import com.rustdrive.core.network.dto.ConnectivityStatus
 import com.rustdrive.core.network.dto.CursorPageNodes
+import com.rustdrive.core.network.dto.ExtractArchiveRequest
+import com.rustdrive.core.network.dto.ExtractArchiveResponse
 import com.rustdrive.core.network.dto.Node
 import com.rustdrive.core.network.dto.PairCompleteRequest
 import com.rustdrive.core.network.dto.PairCompleteResponse
 import com.rustdrive.core.network.dto.ParsedQrPairing
+import com.rustdrive.core.network.dto.SheetsPreviewResponse
 import com.rustdrive.core.network.dto.SystemStats
 import com.rustdrive.core.network.dto.WellKnownInfo
 import kotlinx.serialization.json.Json
@@ -298,5 +302,54 @@ class OpenApiDtoTest {
         )
         assertEquals("cpu_temp_c", alert.metric)
         assertEquals(85.0, alert.threshold, 0.001)
+    }
+
+    @Test
+    fun `phase 3 spreadsheet and archive dtos decode and encode accurately`() {
+        val sheetJson = """
+            {
+              "sheets": ["Sheet1", "Summary"],
+              "active_sheet": 0,
+              "sheet_name": "Sheet1",
+              "total_rows": 1500,
+              "total_cols": 4,
+              "offset": 0,
+              "limit": 200,
+              "rows": [["Name", "Age"], ["Alice", "30"]]
+            }
+        """.trimIndent()
+        val sheet = json.decodeFromString<SheetsPreviewResponse>(sheetJson)
+        assertEquals(listOf("Sheet1", "Summary"), sheet.sheets)
+        assertEquals(1500, sheet.totalRows)
+        assertEquals("Alice", sheet.rows[1][0])
+
+        val archiveJson = """
+            {
+              "entries": [
+                {
+                  "path": "docs/readme.txt",
+                  "name": "readme.txt",
+                  "is_dir": false,
+                  "size_bytes": 1024,
+                  "compressed_bytes": 512,
+                  "modified_at": "2026-12-05T10:00:00Z"
+                }
+              ]
+            }
+        """.trimIndent()
+        val archive = json.decodeFromString<ArchiveListResponse>(archiveJson)
+        assertEquals(1, archive.entries.size)
+        assertEquals("docs/readme.txt", archive.entries[0].path)
+        assertFalse(archive.entries[0].isDir)
+
+        val extractReq = ExtractArchiveRequest(targetParentId = 99L, paths = listOf("docs/readme.txt"))
+        val encodedReq = json.encodeToString(ExtractArchiveRequest.serializer(), extractReq)
+        assertTrue(encodedReq.contains("target_parent_id"))
+
+        val extractResp = json.decodeFromString<ExtractArchiveResponse>(
+            """{"extracted_files":3,"created_folders":1,"total_bytes":4096,"target_parent_id":99}""",
+        )
+        assertEquals(3, extractResp.extractedFiles)
+        assertEquals(99L, extractResp.targetParentId)
     }
 }

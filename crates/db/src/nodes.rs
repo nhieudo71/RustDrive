@@ -982,3 +982,250 @@ pub async fn collect_zip_entries(
 
     Ok(result)
 }
+
+#[derive(Debug, Clone)]
+pub struct ExtractedFileInput {
+    pub path_segments: Vec<String>,
+    pub mime: String,
+    pub size_bytes: i64,
+    pub blob_uuid: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExtractCommitOutcome {
+    pub extracted_files: usize,
+    pub created_folders: usize,
+    pub total_bytes: i64,
+    pub target_parent_id: Option<i64>,
+}
+
+/// Returns `Ok(None)` if user has unlimited quota (`quota_bytes == 0`),
+/// or `Ok(Some(remaining))` where `remaining >= 0`.
+pub async fn get_user_remaining_quota(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> Result<Option<i64>, DbError> {
+    let row = sqlx::query("SELECT quota_bytes, used_bytes FROM users WHERE id = ?1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| DbError::NotFound("User not found".to_string()))?;
+    let quota_bytes: i64 = row.try_get("quota_bytes")?;
+    let used_bytes: i64 = row.try_get("used_bytes")?;
+    if quota_bytes == 0 {
+        Ok(None)
+    } else {
+        Ok(Some((quota_bytes - used_bytes).max(0)))
+    }
+}
+
+pub async fn verify_active_folder_for_owner(
+    pool: &SqlitePool,
+    owner_id: i64,
+    folder_id: i64,
+) -> Result<(), DbError> {
+    ensure_active_folder(pool, owner_id, folder_id).await
+}
+
+async fn ensure_folder_chain_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    owner_id: i64,
+    root_parent_id: Option<i64>,
+    segments: &[String],
+    cache: &mut HashMap<Vec<String>, i64>,
+    created_folders: &mut usize,
+) -> Result<Option<i64>, DbError> {
+    let mut current_parent = root_parent_id;
+    for i in 0..segments.len() {
+        let prefix = &segments[..=i];
+        if let Some(&cached_id) = cache.get(prefix) {
+            current_parent = Some(cached_id);
+            continue;
+        }
+
+        let seg = &segments[i];
+        validate_node_name(seg)?;
+
+        let existing = if let Some(pid) = current_parent {
+            sqlx::query(
+                "SELECT id, kind FROM nodes \
+                 WHERE owner_id = ?1 AND parent_id = ?2 AND name = ?3 AND trashed_at IS NULL",
+            )
+            .bind(owner_id)
+            .bind(pid)
+            .bind(seg)
+            .fetch_optional(&mut **tx)
+            .await?
+        } else {
+            sqlx::query(
+                "SELECT id, kind FROM nodes \
+                 WHERE owner_id = ?1 AND parent_id IS NULL AND name = ?2 AND trashed_at IS NULL",
+            )
+            .bind(owner_id)
+            .bind(seg)
+            .fetch_optional(&mut **tx)
+            .await?
+        };
+
+        let folder_id = if let Some(row) = existing {
+            let id: i64 = row.try_get("id")?;
+            let kind: String = row.try_get("kind")?;
+            if kind != "folder" {
+                return Err(DbError::Conflict(format!(
+                    "Cannot create folder '{seg}': a file with that name already exists"
+                )));
+            }
+            id
+        } else {
+            let row = sqlx::query(
+                "INSERT INTO nodes (owner_id, parent_id, name, kind, size_bytes) \
+                 VALUES (?1, ?2, ?3, 'folder', 0) RETURNING id",
+            )
+            .bind(owner_id)
+            .bind(current_parent)
+            .bind(seg)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|e| DbError::from_sqlx(e, "An item with that name already exists"))?;
+            *created_folders += 1;
+            row.try_get("id")?
+        };
+
+        cache.insert(prefix.to_vec(), folder_id);
+        current_parent = Some(folder_id);
+    }
+
+    Ok(current_parent)
+}
+
+/// Atomically commits extracted archive folders, blobs, file nodes, and user quota usage.
+pub async fn commit_extracted_archive(
+    pool: &SqlitePool,
+    owner_id: i64,
+    target_parent_id: Option<i64>,
+    folders: &[Vec<String>],
+    files: &[ExtractedFileInput],
+) -> Result<ExtractCommitOutcome, DbError> {
+    let mut tx = pool.begin().await?;
+
+    if let Some(pid) = target_parent_id {
+        let row =
+            sqlx::query("SELECT kind, trashed_at FROM nodes WHERE id = ?1 AND owner_id = ?2")
+                .bind(pid)
+                .bind(owner_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| DbError::NotFound("Target parent folder not found".to_string()))?;
+        let kind: String = row.try_get("kind")?;
+        let trashed_at: Option<String> = row.try_get("trashed_at")?;
+        if kind != "folder" {
+            return Err(DbError::InvalidInput(
+                "Target parent is not a folder".to_string(),
+            ));
+        }
+        if trashed_at.is_some() {
+            return Err(DbError::NotFound("Target parent folder is in trash".to_string()));
+        }
+    }
+
+    let mut total_bytes: i64 = 0;
+    for f in files {
+        total_bytes = total_bytes.saturating_add(f.size_bytes);
+    }
+
+    let quota_row = sqlx::query("SELECT quota_bytes, used_bytes FROM users WHERE id = ?1")
+        .bind(owner_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| DbError::NotFound("User not found".to_string()))?;
+    let quota_bytes: i64 = quota_row.try_get("quota_bytes")?;
+    let used_bytes: i64 = quota_row.try_get("used_bytes")?;
+    if quota_bytes > 0 && used_bytes.saturating_add(total_bytes) > quota_bytes {
+        return Err(DbError::QuotaExceeded);
+    }
+
+    let mut folder_cache: HashMap<Vec<String>, i64> = HashMap::new();
+    let mut created_folders: usize = 0;
+
+    for folder_segs in folders {
+        if !folder_segs.is_empty() {
+            ensure_folder_chain_tx(
+                &mut tx,
+                owner_id,
+                target_parent_id,
+                folder_segs,
+                &mut folder_cache,
+                &mut created_folders,
+            )
+            .await?;
+        }
+    }
+
+    for file in files {
+        if file.path_segments.is_empty() {
+            return Err(DbError::InvalidInput("Empty archive file path".to_string()));
+        }
+        let parent_segs = &file.path_segments[..file.path_segments.len() - 1];
+        let file_name = &file.path_segments[file.path_segments.len() - 1];
+        validate_node_name(file_name)?;
+
+        let file_parent_id = ensure_folder_chain_tx(
+            &mut tx,
+            owner_id,
+            target_parent_id,
+            parent_segs,
+            &mut folder_cache,
+            &mut created_folders,
+        )
+        .await?;
+
+        let blob_row = sqlx::query(
+            "INSERT INTO blobs (uuid, sha256, size_bytes, ref_count) \
+             VALUES (?1, ?2, ?3, 1) RETURNING id",
+        )
+        .bind(&file.blob_uuid)
+        .bind(&file.sha256)
+        .bind(file.size_bytes)
+        .fetch_one(&mut *tx)
+        .await?;
+        let blob_id: i64 = blob_row.try_get("id")?;
+
+        sqlx::query(
+            "INSERT INTO nodes (owner_id, parent_id, name, kind, blob_id, size_bytes, mime) \
+             VALUES (?1, ?2, ?3, 'file', ?4, ?5, ?6)",
+        )
+        .bind(owner_id)
+        .bind(file_parent_id)
+        .bind(file_name)
+        .bind(blob_id)
+        .bind(file.size_bytes)
+        .bind(&file.mime)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            DbError::from_sqlx(
+                e,
+                &format!("An item named '{file_name}' already exists in target folder"),
+            )
+        })?;
+    }
+
+    sqlx::query(
+        "UPDATE users SET used_bytes = used_bytes + ?1, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
+    )
+    .bind(total_bytes)
+    .bind(owner_id)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(ExtractCommitOutcome {
+        extracted_files: files.len(),
+        created_folders,
+        total_bytes,
+        target_parent_id,
+    })
+}

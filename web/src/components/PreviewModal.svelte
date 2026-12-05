@@ -3,8 +3,12 @@
   import { api, isMockMode } from '../lib/api/client';
   import type { Node } from '../lib/api/types';
   import { formatBytes, getPreviewCategory } from '../lib/format';
-  import { toastStore } from '../lib/toast';
   import Icon from './Icon.svelte';
+  import DocxViewer from './viewers/DocxViewer.svelte';
+  import PdfViewer from './viewers/PdfViewer.svelte';
+  import SheetViewer from './viewers/SheetViewer.svelte';
+  import TextViewer from './viewers/TextViewer.svelte';
+  import ZipViewer from './viewers/ZipViewer.svelte';
 
   interface Props {
     items: Node[];
@@ -14,6 +18,7 @@
     onDownload: (node: Node) => void;
     onShare: (node: Node) => void;
     onToggleStar: (node: Node) => void;
+    onExtracted?: () => void;
   }
 
   let {
@@ -24,35 +29,17 @@
     onDownload,
     onShare,
     onToggleStar,
+    onExtracted,
   }: Props = $props();
 
   let node = $derived(items[currentIndex]);
   let category = $derived(node ? getPreviewCategory(node.mime, node.name) : 'other');
   let zoom = $state(1);
-  let textContent = $state<string | null>(null);
-  let textLoading = $state(false);
-  let mediaError = $state<string | null>(null);
   let showInfo = $state(false);
 
   $effect(() => {
-    const active = node;
+    void node;
     zoom = 1;
-    mediaError = null;
-    textContent = null;
-    if (active && getPreviewCategory(active.mime, active.name) === 'text') {
-      textLoading = true;
-      api
-        .fetchNodeTextPreview(active)
-        .then((txt) => {
-          textContent = txt;
-        })
-        .catch((err) => {
-          mediaError = err instanceof Error ? err.message : 'Không tải được nội dung';
-        })
-        .finally(() => {
-          textLoading = false;
-        });
-    }
   });
 
   function prev() {
@@ -67,7 +54,14 @@
     if (e.key === 'Escape') {
       e.stopPropagation();
       onClose();
-    } else if (e.key === 'ArrowLeft') {
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) {
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
       prev();
     } else if (e.key === 'ArrowRight') {
       next();
@@ -81,12 +75,6 @@
   onDestroy(() => {
     window.removeEventListener('keydown', handleKeyDown);
   });
-
-  async function copyText() {
-    if (!textContent) return;
-    await navigator.clipboard.writeText(textContent);
-    toastStore.show('Đã sao chép nội dung tệp', { tone: 'ok' });
-  }
 </script>
 
 {#if node}
@@ -98,8 +86,8 @@
     aria-label="Xem trước {node.name}"
   >
     <!-- Top toolbar -->
-    <header class="h-16 px-4 flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
-      <div class="flex items-center gap-3 min-w-0">
+    <header class="h-16 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 border-b border-white/10 shrink-0">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           type="button"
           onclick={onClose}
@@ -184,13 +172,13 @@
     </header>
 
     <!-- Main preview stage -->
-    <div class="flex-1 relative flex items-center justify-center overflow-hidden p-4 sm:p-10">
+    <div class="flex-1 relative flex items-center justify-center overflow-hidden p-2 sm:p-8">
       {#if currentIndex > 0}
         <button
           type="button"
           onclick={prev}
           aria-label="Tệp trước"
-          class="absolute left-3 sm:left-5 z-10 w-11 h-11 rounded-full bg-black/50 hover:bg-black/75 flex items-center justify-center cursor-pointer"
+          class="absolute left-2 sm:left-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/50 hover:bg-black/75 flex items-center justify-center cursor-pointer"
         >
           <Icon name="chevron-left" size={26} />
         </button>
@@ -246,50 +234,27 @@
           {/if}
         </div>
       {:else if category === 'pdf'}
-        {#if isMockMode()}
-          <div class="w-full max-w-xl rounded-2xl bg-[#1E1F20] border border-white/15 p-8 text-center space-y-3">
-            <Icon name="pdf" size={44} />
-            <div class="text-base font-medium">{node.name}</div>
-            <p class="text-xs text-white/70">
-              Chế độ xem PDF nhúng trình duyệt (`&lt;iframe&gt;`) hoạt động trực tiếp với endpoint `/api/v1/nodes/{node.id}/content`.
-            </p>
-            <button
-              type="button"
-              onclick={() => onDownload(node)}
-              class="px-4 py-2 rounded-xl bg-[#1A73E8] text-sm font-medium cursor-pointer"
-            >
-              Tải xuống PDF ({formatBytes(node.size_bytes)})
-            </button>
-          </div>
-        {:else}
-          <iframe
-            title={node.name}
-            src={api.getNodeContentUrl(node.id)}
-            sandbox="allow-same-origin"
-            class="w-full h-[80vh] max-w-5xl rounded-xl bg-white"
-          ></iframe>
-        {/if}
+        <PdfViewer
+          srcUrl={api.getNodeContentUrl(node.id)}
+          fileName={node.name}
+          fileSize={node.size_bytes}
+          isMock={isMockMode()}
+          onDownload={() => onDownload(node)}
+        />
+      {:else if category === 'docx'}
+        <DocxViewer
+          srcUrl={api.getNodeContentUrl(node.id)}
+          fileName={node.name}
+          fileSize={node.size_bytes}
+          isMock={isMockMode()}
+          onDownload={() => onDownload(node)}
+        />
+      {:else if category === 'spreadsheet'}
+        <SheetViewer {node} onDownload={() => onDownload(node)} />
+      {:else if category === 'archive'}
+        <ZipViewer {node} onDownload={() => onDownload(node)} {onExtracted} />
       {:else if category === 'text'}
-        <div class="w-full max-w-4xl h-[78vh] rounded-2xl bg-[#1E1F20] border border-white/15 flex flex-col overflow-hidden">
-          <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between text-xs text-white/75">
-            <span class="font-mono">{node.mime || 'text/plain'}</span>
-            <button
-              type="button"
-              onclick={copyText}
-              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer flex items-center gap-1"
-            >
-              <Icon name="copy" size={14} />
-              <span>Sao chép</span>
-            </button>
-          </div>
-          {#if textLoading}
-            <div class="p-6 text-sm text-white/70">Đang tải nội dung...</div>
-          {:else if mediaError}
-            <div class="p-6 text-sm text-[#F28B82]">{mediaError}</div>
-          {:else}
-            <pre class="flex-1 overflow-auto p-4 text-xs sm:text-sm font-mono leading-relaxed text-[#E3E3E3] whitespace-pre-wrap">{textContent}</pre>
-          {/if}
-        </div>
+        <TextViewer {node} onDownload={() => onDownload(node)} />
       {:else}
         <div class="w-full max-w-md rounded-2xl bg-[#1E1F20] border border-white/15 p-8 text-center space-y-4">
           <div class="w-16 h-16 mx-auto rounded-2xl bg-white/10 flex items-center justify-center">
@@ -317,14 +282,14 @@
           type="button"
           onclick={next}
           aria-label="Tệp tiếp theo"
-          class="absolute right-3 sm:right-5 z-10 w-11 h-11 rounded-full bg-black/50 hover:bg-black/75 flex items-center justify-center cursor-pointer"
+          class="absolute right-2 sm:right-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/50 hover:bg-black/75 flex items-center justify-center cursor-pointer"
         >
           <Icon name="chevron-right" size={26} />
         </button>
       {/if}
 
       {#if showInfo}
-        <aside class="absolute top-4 right-4 w-72 rounded-2xl bg-[#282A2C] border border-white/15 p-4 text-xs space-y-2 shadow-2xl">
+        <aside class="absolute top-4 right-4 z-20 w-72 rounded-2xl bg-[#282A2C] border border-white/15 p-4 text-xs space-y-2 shadow-2xl">
           <div class="font-semibold text-sm">Thông tin tệp</div>
           <div class="flex justify-between gap-2"><span class="text-white/60">Tên:</span><span class="truncate">{node.name}</span></div>
           <div class="flex justify-between gap-2"><span class="text-white/60">Loại MIME:</span><span class="font-mono truncate">{node.mime || '—'}</span></div>

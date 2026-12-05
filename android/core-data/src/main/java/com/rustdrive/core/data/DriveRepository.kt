@@ -12,12 +12,16 @@ import com.rustdrive.core.data.db.OfflineFileEntity
 import com.rustdrive.core.network.ConnectionManager
 import com.rustdrive.core.network.EndpointRoute
 import com.rustdrive.core.network.RustDriveApi
+import com.rustdrive.core.network.dto.ArchiveListResponse
 import com.rustdrive.core.network.dto.CopyNodeRequest
 import com.rustdrive.core.network.dto.CreateFolderRequest
 import com.rustdrive.core.network.dto.CreateShareRequest
 import com.rustdrive.core.network.dto.CursorPageNodes
+import com.rustdrive.core.network.dto.ExtractArchiveRequest
+import com.rustdrive.core.network.dto.ExtractArchiveResponse
 import com.rustdrive.core.network.dto.Node
 import com.rustdrive.core.network.dto.Share
+import com.rustdrive.core.network.dto.SheetsPreviewResponse
 import com.rustdrive.core.network.dto.StorageQuota
 import com.rustdrive.core.network.dto.UpdateNodeRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -196,6 +200,74 @@ class DriveRepository @Inject constructor(
 
     suspend fun getMyStorageQuota(): StorageQuota? = withContext(Dispatchers.IO) {
         runCatching { api.getMyStorageQuota() }.getOrNull()
+    }
+
+    // ---- Document & Archive Preview ----
+
+    suspend fun previewSheets(
+        nodeId: Long,
+        sheet: Int = 0,
+        offset: Int = 0,
+        limit: Int = 200,
+    ): SheetsPreviewResponse = withContext(Dispatchers.IO) {
+        api.previewSheets(id = nodeId, sheet = sheet, offset = offset, limit = limit)
+    }
+
+    suspend fun listArchiveEntries(nodeId: Long): ArchiveListResponse = withContext(Dispatchers.IO) {
+        api.listArchiveEntries(id = nodeId)
+    }
+
+    suspend fun extractArchive(
+        nodeId: Long,
+        targetParentId: Long? = null,
+        paths: List<String>? = null,
+    ): ExtractArchiveResponse = withContext(Dispatchers.IO) {
+        api.extractArchive(
+            id = nodeId,
+            request = ExtractArchiveRequest(targetParentId = targetParentId, paths = paths),
+        )
+    }
+
+    suspend fun downloadArchiveEntryBytes(
+        nodeId: Long,
+        path: String,
+        maxBytes: Long = 2L * 1024 * 1024,
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp = api.downloadArchiveEntry(id = nodeId, path = path, download = false)
+            if (!resp.isSuccessful) return@withContext null
+            val body = resp.body() ?: return@withContext null
+            body.byteStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (total < maxBytes) {
+                    val toRead = minOf(buf.size.toLong(), maxBytes - total).toInt()
+                    val read = input.read(buf, 0, toRead)
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    total += read
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+    }
+
+    suspend fun downloadArchiveEntryToFile(
+        nodeId: Long,
+        path: String,
+        destFile: File,
+    ): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp = api.downloadArchiveEntry(id = nodeId, path = path, download = true)
+            if (!resp.isSuccessful) return@withContext null
+            val body = resp.body() ?: return@withContext null
+            destFile.parentFile?.mkdirs()
+            body.byteStream().use { input ->
+                destFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            destFile
+        }.getOrNull()
     }
 
     fun enqueueUpload(

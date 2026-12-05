@@ -423,3 +423,43 @@ export interface AdminStorageSummary {
   total_used_bytes: number;
   user_count: number;
 }
+
+/* ==========================================================================
+   Phase 2 — Document, Spreadsheet & Archive Preview
+   ========================================================================== */
+
+export interface SheetsPreviewResponse {
+  sheets: string[];
+  active_sheet: number;
+  sheet_name: string;
+  total_rows: number;
+  total_cols: number;
+  offset: number;
+  limit: number;
+  rows: string[][];
+}
+
+export interface ArchiveEntry {
+  path: string;
+  name: string;
+  is_dir: boolean;
+  size_bytes: number;
+  compressed_bytes: number;
+  modified_at: string | null;
+}
+
+export interface ArchiveListResponse {
+  entries: ArchiveEntry[];
+}
+
+export interface ExtractArchiveRequest {
+  target_parent_id?: number | null;
+  paths?: string[] | null;
+}
+
+export interface ExtractArchiveResponse {
+  extracted_files: number;
+  created_folders: number;
+  total_bytes: number;
+  target_parent_id: number | null;
+}

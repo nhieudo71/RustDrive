@@ -6,6 +6,7 @@ import {
 import type {
   AdminStorageSummary,
   AlertRule,
+  ArchiveListResponse,
   AuthResponse,
   ConnectivityStatus,
   CopyNodeRequest,
@@ -17,6 +18,8 @@ import type {
   DiskInfo,
   DownloadZipRequest,
   ErrorResponse,
+  ExtractArchiveRequest,
+  ExtractArchiveResponse,
   HealthResponse,
   HistoryRange,
   ListChildrenParams,
@@ -31,6 +34,7 @@ import type {
   SessionInfo,
   SetupRequest,
   Share,
+  SheetsPreviewResponse,
   StorageBreakdown,
   StorageQuota,
   SystemStats,
@@ -319,6 +323,59 @@ export const api = {
       throw new ApiError(res.status, 'PREVIEW_FAILED', 'Không thể đọc nội dung tệp');
     }
     return await res.text();
+  },
+
+  async fetchNodeSheetsPreview(
+    id: number,
+    sheet = 0,
+    offset = 0,
+    limit = 200
+  ): Promise<SheetsPreviewResponse> {
+    if (mockMode) return getMock().fetchNodeSheetsPreview(id, sheet, offset, limit);
+    const qs = new URLSearchParams({
+      sheet: String(sheet),
+      offset: String(offset),
+      limit: String(limit),
+    });
+    return requestJson<SheetsPreviewResponse>(`/api/v1/nodes/${id}/preview/sheets?${qs.toString()}`);
+  },
+
+  async fetchArchiveList(id: number): Promise<ArchiveListResponse> {
+    if (mockMode) return getMock().fetchArchiveList(id);
+    return requestJson<ArchiveListResponse>(`/api/v1/nodes/${id}/archive/list`);
+  },
+
+  archiveEntryUrl(id: number, path: string, download = false): string {
+    if (mockMode) return `#mock-archive-entry-${id}?path=${encodeURIComponent(path)}`;
+    const qs = new URLSearchParams({
+      path,
+      download: download ? 'true' : 'false',
+    });
+    return `/api/v1/nodes/${id}/archive/entry?${qs.toString()}`;
+  },
+
+  async fetchArchiveEntryText(id: number, path: string): Promise<string> {
+    if (mockMode) {
+      return `# Mock archive entry preview\n# Archive node ID: ${id}\n# Entry path: ${path}\n\nNội dung mẫu khi chạy chế độ Mock.\n`;
+    }
+    const res = await fetch(this.archiveEntryUrl(id, path, false), {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, 'ARCHIVE_ENTRY_FAILED', 'Không thể đọc tệp trong file nén');
+    }
+    return await res.text();
+  },
+
+  async extractArchive(
+    id: number,
+    req: ExtractArchiveRequest = {}
+  ): Promise<ExtractArchiveResponse> {
+    if (mockMode) return getMock().extractArchive(id, req);
+    return requestJson<ExtractArchiveResponse>(`/api/v1/nodes/${id}/archive/extract`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    });
   },
 
   async downloadZip(req: DownloadZipRequest): Promise<void> {

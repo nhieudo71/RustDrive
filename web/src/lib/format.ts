@@ -110,7 +110,16 @@ export function formatCountdownMmSs(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-export type PreviewCategory = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
+export type PreviewCategory =
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'pdf'
+  | 'docx'
+  | 'spreadsheet'
+  | 'archive'
+  | 'text'
+  | 'other';
 
 const BLOCKED_ACTIVE_MIMES = new Set([
   'text/html',
@@ -118,6 +127,48 @@ const BLOCKED_ACTIVE_MIMES = new Set([
   'image/svg+xml',
   'application/xml',
   'text/xml',
+]);
+
+const SPREADSHEET_MIMES = new Set([
+  'text/csv',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+  'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+  'application/vnd.oasis.opendocument.spreadsheet',
+]);
+
+const SPREADSHEET_EXTS = new Set(['xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'csv']);
+
+const ARCHIVE_MIMES = new Set([
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/zip-compressed',
+]);
+
+const TEXT_EXTS = new Set([
+  'txt',
+  'md',
+  'json',
+  'ts',
+  'js',
+  'svelte',
+  'rs',
+  'py',
+  'kt',
+  'yaml',
+  'yml',
+  'toml',
+  'css',
+  'sh',
+  'ps1',
+  'log',
+  'sql',
+  'ini',
+  'conf',
+  'env',
+  'gitignore',
 ]);
 
 export function getPreviewCategory(mime: string | null | undefined, name: string): PreviewCategory {
@@ -129,12 +180,24 @@ export function getPreviewCategory(mime: string | null | undefined, name: string
   if (m.startsWith('audio/')) return 'audio';
   if (m === 'application/pdf' || ext === 'pdf') return 'pdf';
   if (
+    m === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    ext === 'docx'
+  ) {
+    return 'docx';
+  }
+  if (SPREADSHEET_MIMES.has(m) || SPREADSHEET_EXTS.has(ext)) {
+    return 'spreadsheet';
+  }
+  if (ARCHIVE_MIMES.has(m) || ext === 'zip') {
+    return 'archive';
+  }
+  if (
     m.startsWith('text/') ||
     m === 'application/json' ||
     m === 'application/javascript' ||
     m === 'application/toml' ||
     m === 'application/yaml' ||
-    ['txt', 'md', 'json', 'ts', 'js', 'svelte', 'rs', 'py', 'kt', 'yaml', 'yml', 'toml', 'css', 'sh', 'ps1', 'log', 'csv', 'sql'].includes(ext)
+    TEXT_EXTS.has(ext)
   ) {
     return 'text';
   }

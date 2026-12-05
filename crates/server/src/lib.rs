@@ -18,7 +18,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::routes::{
-    account, admin, auth, backup, devices, nodes, shares, system, transfers, views,
+    account, admin, auth, backup, devices, nodes, preview, shares, system, transfers, views,
 };
 use crate::state::AppState;
 
@@ -73,6 +73,11 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/nodes/{id}/copy", post(nodes::copy_node))
         .route("/nodes/{id}/restore", post(nodes::restore_node))
+        // Document & archive preview / extract
+        .route("/nodes/{id}/preview/sheets", get(preview::preview_sheets))
+        .route("/nodes/{id}/archive/list", get(preview::list_archive))
+        .route("/nodes/{id}/archive/entry", get(preview::get_archive_entry))
+        .route("/nodes/{id}/archive/extract", post(preview::extract_archive))
         // Transfers
         .route("/uploads", post(transfers::create_upload))
         .merge(tus_chunk_route)

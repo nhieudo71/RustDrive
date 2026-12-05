@@ -365,7 +365,7 @@ pub async fn download_node_content(
     .await
 }
 
-fn is_scriptable_or_sniffable_mime(mime: &str) -> bool {
+pub(crate) fn is_scriptable_or_sniffable_mime(mime: &str) -> bool {
     let base = mime
         .split(';')
         .next()

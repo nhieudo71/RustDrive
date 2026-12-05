@@ -66,7 +66,7 @@ class ConnectionManagerTest {
         try {
             // LAN returns 503, Tailscale times out (> 300ms test probe timeout), Quick Tunnel succeeds
             lanServer.enqueue(MockResponse().setResponseCode(503))
-            tsServer.enqueue(MockResponse().setBodyDelay(500, TimeUnit.MILLISECONDS).setResponseCode(200))
+            tsServer.enqueue(MockResponse().setHeadersDelay(500, TimeUnit.MILLISECONDS).setResponseCode(200))
             qtServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok"}"""))
 
             val manager = ConnectionManager(

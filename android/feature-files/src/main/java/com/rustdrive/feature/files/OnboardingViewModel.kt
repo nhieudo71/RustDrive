@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.rustdrive.core.data.SecureTokenStore
 import com.rustdrive.core.data.ServerProfileStore
 import com.rustdrive.core.network.ConnectionManager
+import com.rustdrive.core.network.ConnectionState
 import com.rustdrive.core.network.EndpointRoute
 import com.rustdrive.core.network.RustDriveApi
 import com.rustdrive.core.network.dto.LoginRequest
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import java.net.Inet4Address
 import javax.inject.Inject
 
@@ -36,9 +38,12 @@ data class DiscoveredLanServer(
 }
 
 data class OnboardingUiState(
-    val manualUrl: String = "",
+    val manualUrl: String = "https://nas.tail093960.ts.net",
     val deviceName: String = Build.MODEL ?: "Android",
-    val discoveredEndpoints: WellKnownEndpoints = WellKnownEndpoints(),
+    val discoveredEndpoints: WellKnownEndpoints = WellKnownEndpoints(
+        lan = "http://192.168.1.20:8181",
+        tailscale = "https://nas.tail093960.ts.net",
+    ),
     val discoveredLanServers: List<DiscoveredLanServer> = emptyList(),
     val isScanningMdns: Boolean = false,
     val isLoading: Boolean = false,
@@ -60,12 +65,28 @@ class OnboardingViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
+    val connectionState: StateFlow<ConnectionState> = connectionManager.state
 
     private var nsdManager: NsdManager? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
 
     init {
         startMdnsDiscovery()
+        probePresetServer()
+    }
+
+    fun probePresetServer() {
+        viewModelScope.launch {
+            val preset = _uiState.value.discoveredEndpoints
+            val state = connectionManager.configureEndpoints(
+                endpoints = preset,
+                priorityOrder = ConnectionManager.DEFAULT_PRIORITY,
+                autoProbe = true,
+            )
+            state.activeBaseUrl?.let { active ->
+                _uiState.update { it.copy(manualUrl = active) }
+            }
+        }
     }
 
     fun updateManualUrl(url: String) {
@@ -305,7 +326,7 @@ class OnboardingViewModel @Inject constructor(
             )
             .build()
 
-        val mediaJson = okhttp3.MediaType.Companion.toMediaType("application/json")
+        val mediaJson = "application/json".toMediaType()
         val loginBody = okhttp3.RequestBody.Companion.create(
             mediaJson,
             jsonCodec.encodeToString(LoginRequest.serializer(), LoginRequest(username, password)),

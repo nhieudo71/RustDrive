@@ -86,7 +86,7 @@ import coil.compose.AsyncImage
 import com.rustdrive.core.data.DriveNode
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(
     modifier: Modifier = Modifier,

@@ -1,0 +1,15 @@
+target/
+android/
+web/node_modules/
+web/dist/
+.git/
+*.apk
+*.db
+*.db-wal
+*.db-shm
+spikes/
+tests/
+project-docs/
+project-specs/
+project-tasks/
+docs/

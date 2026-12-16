@@ -1,0 +1,30 @@
+services:
+  rustdrive:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    container_name: rustdrive
+    restart: unless-stopped
+    ports:
+      - "8181:8181"
+    environment:
+      RUSTDRIVE_ADDR: "0.0.0.0:8181"
+      RUSTDRIVE_CONFIG: "/etc/rustdrive/rustdrive.toml"
+      RUST_LOG: "rustdrive_server=info,tower_http=warn"
+    volumes:
+      - rustdrive_data:/var/lib/rustdrive
+      - rustdrive_cache:/var/cache/rustdrive
+      - rustdrive_blobs:/mnt/data/blobs
+      - rustdrive_backups:/mnt/data/backups
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8181/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  rustdrive_data:
+  rustdrive_cache:
+  rustdrive_blobs:
+  rustdrive_backups:

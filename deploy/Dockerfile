@@ -9,7 +9,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- Stage 2: Build static x86_64 musl RustDrive binary (no AVX/AVX2) ---
-FROM rust:1.83-bookworm AS rust-builder
+FROM rust:bookworm AS rust-builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
         musl-tools \
         pkg-config \

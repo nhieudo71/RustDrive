@@ -10,15 +10,42 @@ services:
     environment:
       RUSTDRIVE_ADDR: "0.0.0.0:8181"
       RUSTDRIVE_CONFIG: "/etc/rustdrive/rustdrive.toml"
+      RUSTDRIVE_LAN_URL: "http://192.168.1.20:8181"
+      RUSTDRIVE_TAILSCALE_URL: "https://nas.tail093960.ts.net"
+      RUSTDRIVE_TAILSCALE_HOSTNAME: "nas.tail093960.ts.net"
+      RUSTDRIVE_QUICK_TUNNEL_URL_PATH: "/run/rustdrive/tunnel/quick-tunnel-url"
       RUST_LOG: "rustdrive_server=info,tower_http=warn"
     volumes:
       - /mnt/hdd320/rustdrive/data:/var/lib/rustdrive
       - /mnt/hdd320/rustdrive/cache:/var/cache/rustdrive
       - /mnt/hdd320/rustdrive/blobs:/mnt/data/blobs
       - /mnt/hdd320/rustdrive/backups:/mnt/data/backups
+      - rustdrive_tunnel:/run/rustdrive/tunnel
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8181/health"]
       interval: 30s
       timeout: 3s
       start_period: 10s
       retries: 3
+
+  cloudflared:
+    image: debian:bookworm-slim
+    container_name: rustdrive-cloudflared
+    restart: unless-stopped
+    user: "999:999"
+    depends_on:
+      rustdrive:
+        condition: service_healthy
+    environment:
+      RUSTDRIVE_UPSTREAM_URL: "http://rustdrive:8181"
+      RUSTDRIVE_TUNNEL_DIR: "/run/rustdrive/tunnel"
+      RUSTDRIVE_QUICK_TUNNEL_FILE: "/run/rustdrive/tunnel/quick-tunnel-url"
+    volumes:
+      - /usr/bin/cloudflared:/usr/local/bin/cloudflared:ro
+      - ./deploy/remote/cloudflared-quick-wrapper.sh:/usr/local/bin/cloudflared-quick-wrapper.sh:ro
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+      - rustdrive_tunnel:/run/rustdrive/tunnel
+    entrypoint: ["/bin/bash", "/usr/local/bin/cloudflared-quick-wrapper.sh"]
+
+volumes:
+  rustdrive_tunnel:
